@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1351F5AD84A5458C1943472 /* YearRecapCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36726224E41BED02B9687532 /* YearRecapCardView.swift */; };
+		5C414A35E67BDBD1446B7FDE /* YearRecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F73A6FC3AA8B9D8F3751C18 /* YearRecapView.swift */; };
+		8258704550B5A5CC47CFDEA7 /* YearRecapData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54DE8D77D46121A3FC16ECCB /* YearRecapData.swift */; };
+		A1BDA8B7C466CB1204420D41 /* YearRecapDataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1275FF80D8C44D89C7F0F9 /* YearRecapDataTests.swift */; };
 		00343D831727C5A94594CE03 /* ArtistArchiveBackfillCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D822652D50E7D154136A10C1 /* ArtistArchiveBackfillCardView.swift */; };
 		03F45438BC18A43EC09E3011 /* ShortcutItemService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71099DBD07A050B1E2DA2893 /* ShortcutItemService.swift */; };
 		0421D59343867FA7AF44A8AC /* VenueSeatMap3DProjectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 261AF53707923C5792C30A36 /* VenueSeatMap3DProjectionTests.swift */; };
@@ -219,6 +223,10 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		36726224E41BED02B9687532 /* YearRecapCardView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = YearRecapCardView.swift; sourceTree = "<group>"; };
+		7F73A6FC3AA8B9D8F3751C18 /* YearRecapView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = YearRecapView.swift; sourceTree = "<group>"; };
+		54DE8D77D46121A3FC16ECCB /* YearRecapData.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = YearRecapData.swift; sourceTree = "<group>"; };
+		AA1275FF80D8C44D89C7F0F9 /* YearRecapDataTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = YearRecapDataTests.swift; sourceTree = "<group>"; };
 		007042345632862053DEFEA7 /* SafariView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SafariView.swift; sourceTree = "<group>"; };
 		00774E102ED99EDEDD835E43 /* SetlistDraftEditorView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SetlistDraftEditorView.swift; sourceTree = "<group>"; };
 		062157A9D3F648E065E34101 /* ArtistGrouping.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ArtistGrouping.swift; sourceTree = "<group>"; };
@@ -484,6 +492,7 @@
 		15D6C3CBE9126EA52CD255CB /* TickemoTests */ = {
 			isa = PBXGroup;
 			children = (
+				AA1275FF80D8C44D89C7F0F9 /* YearRecapDataTests.swift */,
 				75A497802B9D44B09DD368FD /* LegacyStoreModelsTests.swift */,
 				E74793A4EFA8E715AFD1F210 /* ArtistGroupingTests.swift */,
 				DEC38A042A5BFB1CD699F666 /* CalendarMonthTests.swift */,
@@ -522,6 +531,7 @@
 		29D1925F8A2C0F0D177B7174 /* Components */ = {
 			isa = PBXGroup;
 			children = (
+				36726224E41BED02B9687532 /* YearRecapCardView.swift */,
 				F14C20B3287A528FE5B2D35B /* RecordRowView.swift */,
 				A2C810B48EA3C3D5F868D2A9 /* TicketStubShape.swift */,
 				91D96D1819AAF5E25C61CBDF /* SetlistMarkerDivider.swift */,
@@ -685,6 +695,7 @@
 		E351373E211F52C4C1FE19B3 /* Screens */ = {
 			isa = PBXGroup;
 			children = (
+				7F73A6FC3AA8B9D8F3751C18 /* YearRecapView.swift */,
 				663D8AB87BB759FE96E9A35E /* RecordListView.swift */,
 				EBE3BF7DB44DF1DFBBA4BD4B /* RecordDetailView.swift */,
 				0BC4EE21C788953536CB9E74 /* RecordFormView.swift */,
@@ -715,6 +726,7 @@
 		EB6FDC9DBDE13BA8D0A9ECC6 /* Support */ = {
 			isa = PBXGroup;
 			children = (
+				54DE8D77D46121A3FC16ECCB /* YearRecapData.swift */,
 				A0E0A7A9A59F04D167F69708 /* DateFormatting.swift */,
 				CCB5B2FD867D3B5F862DB18E /* LiveType.swift */,
 				65D22356B3FEC0820B1BCDEA /* QRCodeImage.swift */,
@@ -927,6 +939,7 @@
 				0C8BB93A1F456B2717A9886B /* CalendarMonthTests.swift in Sources */,
 				BBA44572EF915D6CFA98D39B /* CalendarEventsTests.swift in Sources */,
 				B008A585215BC3F9FC2711A7 /* StatisticsDataTests.swift in Sources */,
+				A1BDA8B7C466CB1204420D41 /* YearRecapDataTests.swift in Sources */,
 				89E452BEE160698C7A946F08 /* ShareCardDataTests.swift in Sources */,
 				0F41CD604CAA2C7316F5DD79 /* JoinedDateFormattingTests.swift in Sources */,
 				9750290FBC9510D749D17B84 /* EarlyOfferServiceTests.swift in Sources */,
@@ -1006,9 +1019,11 @@
 				CB343E91A83A26DAC5822C0F /* CalendarMonth.swift in Sources */,
 				06103D883AE95BBC14312886 /* CalendarEvents.swift in Sources */,
 				9EDB014EB4555F2D362F4A98 /* StatisticsView.swift in Sources */,
+				5C414A35E67BDBD1446B7FDE /* YearRecapView.swift in Sources */,
 				A2E7E1B441BF17659EBCAE95 /* StatisticsRankingRowView.swift in Sources */,
 				8514CB5212174CA3D1FB565B /* ArtistArchiveCardView.swift in Sources */,
 				DC8A3EBD510E47D88561F454 /* StatisticsData.swift in Sources */,
+				8258704550B5A5CC47CFDEA7 /* YearRecapData.swift in Sources */,
 				B4E5C6823DFF4E532D2E7FFB /* ShareTicketShape.swift in Sources */,
 				386FC73CF2FB2109F80F7017 /* ShareTicketCardView.swift in Sources */,
 				7E69DF2997B495D6AB09A3E8 /* ShareCDCardView.swift in Sources */,
@@ -1025,6 +1040,7 @@
 				9B479366F3800DFEFB5CB76F /* SettingsPalette.swift in Sources */,
 				9700137EC389EC549D55A792 /* CustomToggleSwitch.swift in Sources */,
 				33F12676F5CB54B827FA70FB /* PaywallBannerView.swift in Sources */,
+				A1351F5AD84A5458C1943472 /* YearRecapCardView.swift in Sources */,
 				ADE56C3827EFB477437A04A8 /* ImagePickerRepresentable.swift in Sources */,
 				228E26C34F43002D7FC684F0 /* ThemePreferenceService.swift in Sources */,
 				F4F42BCB9466361D0FB068C8 /* HapticsPreferenceService.swift in Sources */,

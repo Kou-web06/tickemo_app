@@ -38,6 +38,9 @@ struct RecordListView: View {
   @State private var viewMode: RecordViewMode = .list
   @State private var showingCreateSheet = false
   @State private var showingPaywall = false
+  /// Home / Report で共有。閉じると両方のカードが消える。
+  /// キー文字列は `YearRecapData.dismissedStorageKey` と一致させること。
+  @AppStorage("yearRecapCardDismissed.2026") private var yearRecapDismissed = false
 
   private let filterAccent = Color(red: 0.604, green: 0.486, blue: 0.973)
 
@@ -131,6 +134,23 @@ struct RecordListView: View {
 
   private var ticketWord: String { records.count == 1 ? "Ticket" : "Tickets" }
 
+  private var yearRecapSnapshot: YearRecapSnapshot? {
+    YearRecapData.snapshot(
+      records: Array(records),
+      year: YearRecapData.campaignYear,
+      now: Date()
+    )
+  }
+
+  private var shouldShowYearRecapCard: Bool {
+    YearRecapData.shouldShowCard(
+      records: Array(records),
+      now: Date(),
+      year: YearRecapData.campaignYear,
+      dismissed: yearRecapDismissed
+    )
+  }
+
   @Environment(\.appFontChoice) private var appFont
   @Environment(\.appBgColor) private var bgColor
 
@@ -147,6 +167,11 @@ struct RecordListView: View {
               .padding(.horizontal, 16)
               .padding(.top, 12)
               .padding(.bottom, 8)
+            if shouldShowYearRecapCard, let snapshot = yearRecapSnapshot {
+              yearRecapNavigationLink(snapshot: snapshot)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+            }
             emptyState
           }
         } else {
@@ -197,6 +222,9 @@ struct RecordListView: View {
     }
     .navigationDestination(for: ArtistRoute.self) { route in
       ArtistDetailView(artistName: route.name)
+    }
+    .navigationDestination(for: YearRecapRoute.self) { route in
+      YearRecapView(year: route.year)
     }
     .sheet(isPresented: $showingCreateSheet) {
       RecordFormView(record: nil)
@@ -269,6 +297,14 @@ struct RecordListView: View {
         }
       }
 
+      // ── 2026 Year Recap ──
+      if shouldShowYearRecapCard, let snapshot = yearRecapSnapshot {
+        yearRecapNavigationLink(snapshot: snapshot)
+          .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 12, trailing: 20))
+          .listRowSeparator(.hidden)
+          .listRowBackground(Color.clear)
+      }
+
       // ── レコード一覧 ──
       ForEach(filteredRecords, id: \.objectID) { record in
         VStack(alignment: .leading, spacing: 8) {
@@ -306,6 +342,31 @@ struct RecordListView: View {
       .font(appFont.bold(14))
       .tracking(0.4)
       .foregroundStyle(palette.primaryText)
+  }
+
+  private func yearRecapNavigationLink(snapshot: YearRecapSnapshot) -> some View {
+    ZStack(alignment: .topTrailing) {
+      NavigationLink(value: YearRecapRoute(year: snapshot.year)) {
+        YearRecapCardView(snapshot: snapshot)
+      }
+      .buttonStyle(.plain)
+
+      // NavigationLink のラベル内に閉じるボタンを置くと遷移と競合するため、
+      // オーバーレイ側で dismiss だけ受け持つ。
+      Button {
+        yearRecapDismissed = true
+        HapticsPreferenceService.shared.impact(.light)
+      } label: {
+        HugeIconView(icon: HugeIcons.cancel01, size: 14)
+          .foregroundStyle(.white.opacity(0.85))
+          .padding(8)
+          .background(Color.black.opacity(0.28), in: Circle())
+      }
+      .buttonStyle(.plain)
+      .padding(.top, 34) // "YEAR RECAP" 見出し分下げてカード右上へ
+      .padding(.trailing, 10)
+      .accessibilityLabel("閉じる")
+    }
   }
 
   // MARK: - Empty state

@@ -26,6 +26,9 @@ struct StatisticsView: View {
   @State private var selectedYear: Int?
   @State private var priceHidden = false
   @State private var showingPaywall = false
+  /// Home と共有。閉じると両方のカードが消える。
+  /// キー文字列は `YearRecapData.dismissedStorageKey` と一致させること。
+  @AppStorage("yearRecapCardDismissed.2026") private var yearRecapDismissed = false
 
   // Non-persisted, in-memory cache of live-searched artist photos for
   // records saved without one (e.g. typed before ArtistSearchField existed,
@@ -81,10 +84,31 @@ struct StatisticsView: View {
     isDarkMode ? Color(.systemBackground) : Color(hex: "#F3F2F8")
   }
 
+  private var yearRecapSnapshot: YearRecapSnapshot? {
+    YearRecapData.snapshot(
+      records: Array(records),
+      year: YearRecapData.campaignYear,
+      now: Date()
+    )
+  }
+
+  private var shouldShowYearRecapCard: Bool {
+    YearRecapData.shouldShowCard(
+      records: Array(records),
+      now: Date(),
+      year: YearRecapData.campaignYear,
+      dismissed: yearRecapDismissed
+    )
+  }
+
   var body: some View {
     NavigationStack(path: $path) {
       ScrollView {
         VStack(alignment: .leading, spacing: 36) {
+          if shouldShowYearRecapCard, let snapshot = yearRecapSnapshot {
+            yearRecapSection(snapshot)
+          }
+
           yearChips
           authorizationWarning
 
@@ -119,6 +143,9 @@ struct StatisticsView: View {
       .navigationDestination(for: CD_ChekiRecord.self) { record in
         RecordDetailView(record: record)
       }
+      .navigationDestination(for: YearRecapRoute.self) { route in
+        YearRecapView(year: route.year)
+      }
       .onChange(of: availableYears) { _, years in
         if let year = selectedYear, !years.contains(year) {
           selectedYear = nil
@@ -151,6 +178,31 @@ struct StatisticsView: View {
       .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
     }
     .buttonStyle(.plain)
+  }
+
+  // MARK: - Year Recap campaign card
+
+  private func yearRecapSection(_ snapshot: YearRecapSnapshot) -> some View {
+    ZStack(alignment: .topTrailing) {
+      NavigationLink(value: YearRecapRoute(year: snapshot.year)) {
+        YearRecapCardView(snapshot: snapshot)
+      }
+      .buttonStyle(.plain)
+
+      Button {
+        yearRecapDismissed = true
+        HapticsPreferenceService.shared.impact(.light)
+      } label: {
+        HugeIconView(icon: HugeIcons.cancel01, size: 14)
+          .foregroundStyle(.white.opacity(0.85))
+          .padding(8)
+          .background(Color.black.opacity(0.28), in: Circle())
+      }
+      .buttonStyle(.plain)
+      .padding(.top, 34)
+      .padding(.trailing, 10)
+      .accessibilityLabel("閉じる")
+    }
   }
 
   // MARK: - Year chips
