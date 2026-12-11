@@ -2,7 +2,7 @@ import SwiftUI
 import CoreData
 
 /// Local draft of one setlist row, decoupled from Core Data until Save
-/// (same convention as RecordFormView) so Cancel never touches the context.
+/// (same convention as RecordItemEditorView) so Cancel never touches the context.
 struct SetlistDraftItem: Identifiable, Equatable {
   enum Kind: String {
     case song, encore, mc
@@ -76,9 +76,8 @@ extension SetlistDraftItem {
   }
 
   /// ドラフトを Core Data へ書き戻す（既存行は全消しして作り直す）。
-  /// RecordFormView のインライン編集と SetlistEditorView シートの両方から
-  /// 呼ぶ — `performerName` の書き漏らしを片方だけで起こさないよう、
-  /// 保存経路をここに一本化してある。
+  /// `performerName` の書き漏らしを防ぐため、セトリの保存経路はここに
+  /// 一本化してある。
   static func apply(
     _ drafts: [SetlistDraftItem],
     to record: CD_ChekiRecord,
@@ -113,11 +112,9 @@ extension SetlistDraftItem {
 /// not RN's REST API), explicit Add Encore/Add MC buttons instead of RN's
 /// keyword-detection-while-typing, and idiomatic List reordering/deletion
 /// (.onMove/.onDelete/EditButton) instead of a custom drag-handle gesture.
-/// The actual search/list/OCR UI lives in SetlistDraftEditorView (shared
-/// with RecordFormView's inline setlist section) — this view is now just
-/// that component wrapped in its own sheet chrome plus the Core Data
-/// read/write RecordFormView's inline copy doesn't need (this is reached
-/// post-creation, from RecordDetailView's "Add Setlist"/"Edit").
+/// The actual search/list UI lives in SetlistDraftEditorView; this view adds
+/// the Core Data read/write. Presented as a sheet from RecordDetailView and
+/// pushed from RecordEditHubView, so callers supply the NavigationStack.
 struct SetlistEditorView: View {
   @ObservedObject var record: CD_ChekiRecord
 
@@ -127,6 +124,8 @@ struct SetlistEditorView: View {
   @Environment(\.appCardBgColor) private var cardBgColor
 
   @State private var items: [SetlistDraftItem]
+  @State private var showingOcrDialog = false
+  @State private var isRecognizingOcr = false
 
   private let performerChoices: [String]
 
@@ -138,37 +137,49 @@ struct SetlistEditorView: View {
   }
 
   var body: some View {
-    NavigationStack {
-      List {
-        // Not OCR-enabled here — RN's bulk-register only exists on
-        // LiveEditScreen's inline single-artist setlist field, never on a
-        // standalone post-creation editor.
-        SetlistDraftEditorView(items: $items, performerChoices: performerChoices)
-          .listRowBackground(cardBgColor ?? Color(.systemBackground))
+    List {
+      // RN の「まとめて登録」は LiveEditScreen のインラインのセトリ欄にしか
+      // 無かったが、セトリはチケット作成後に「あとから足す」項目になり
+      // インライン欄が無くなったので、OCR もこちらへ移した。
+      SetlistDraftEditorView(
+        items: $items,
+        showsOcrButton: true,
+        performerChoices: performerChoices,
+        ocr: SetlistOcrBridge(showingSourceDialog: $showingOcrDialog, isRecognizing: $isRecognizingOcr)
+      )
+      .listRowBackground(cardBgColor ?? Color(.systemBackground))
+    }
+    .listStyle(.plain)
+    .scrollContentBackground(.hidden)
+    .background((bgColor ?? Color(.systemBackground)).ignoresSafeArea())
+    .navigationTitle("Setlist")
+    .navigationBarTitleDisplayMode(.inline)
+    .navigationBarBackButtonHidden(true)
+    .toolbar {
+      ToolbarItem(placement: .cancellationAction) {
+        Button { dismiss() } label: {
+          Image("Close remove")
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .frame(width: 17, height: 17)
+        }
       }
-      .listStyle(.plain)
-      .scrollContentBackground(.hidden)
-      .background((bgColor ?? Color(.systemBackground)).ignoresSafeArea())
-      .navigationTitle("Setlist")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button { dismiss() } label: {
-            Image("Close remove")
-              .renderingMode(.template)
-              .resizable()
-              .scaledToFit()
-              .frame(width: 17, height: 17)
-          }
-        }
-        ToolbarItem(placement: .primaryAction) {
-          EditButton()
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Save") { save() }
-        }
+      ToolbarItem(placement: .primaryAction) {
+        EditButton()
+      }
+      ToolbarItem(placement: .confirmationAction) {
+        Button("Save") { save() }
       }
     }
+    // OCR の呈示系は List 直付け（行セルの外＝再利用されない安定アンカー）。
+    // 理由は SetlistOcrImport.swift のコメント参照。
+    .setlistOcrImport(
+      items: $items,
+      artistHint: performerChoices.first,
+      showingSourceDialog: $showingOcrDialog,
+      isRecognizing: $isRecognizingOcr
+    )
   }
 
   // MARK: - Save

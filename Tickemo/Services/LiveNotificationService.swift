@@ -14,7 +14,7 @@ import os
 /// programmatic navigation path).
 ///
 /// Follows `WidgetReloaderService`'s observer pattern: watches every
-/// `NSManagedObjectContextDidSave` (not just the RecordFormView save path)
+/// `NSManagedObjectContextDidSave` (not just the in-app record save paths)
 /// so a record added by CloudKit sync or the legacy migration importer also
 /// gets scheduled, matching RN's `useEffect([records])` reschedule-on-any-
 /// change behavior.

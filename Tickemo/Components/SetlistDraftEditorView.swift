@@ -10,7 +10,7 @@ struct SetlistDraftEditorView: View {
   var performerChoices: [String] = []
   /// OCR 一括登録フローとの受け渡し口。`showsOcrButton` が true のとき必須。
   /// 呈示系（カメラ／アルバム／レビュー）は Form セル内に置くと親シートごと
-  /// 閉じてしまうため、`RecordFormView` 側の `.setlistOcrImport(...)` が持つ。
+  /// 閉じてしまうため、`SetlistEditorView` の List に付けた `.setlistOcrImport(...)` が持つ。
   /// 詳細は SetlistOcrImport.swift のコメント参照。
   var ocr: SetlistOcrBridge? = nil
 

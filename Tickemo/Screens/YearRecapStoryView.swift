@@ -272,7 +272,7 @@ struct YearRecapStoryView: View {
     let service = AppleMusicService()
     if let artist = snapshot.topArtist {
       var url = artist.artistImageUrl
-      if url == nil, let found = await service.bestMatchArtistImageUrl(for: artist.name) {
+      if url == nil, !artist.isSportsOnly, let found = await service.bestMatchArtistImageUrl(for: artist.name) {
         url = AppleMusicService.resolvedArtworkURL(found, size: 800)
       }
       artistImage = await Self.downloadImage(url)
@@ -291,7 +291,7 @@ struct YearRecapStoryView: View {
       for (offset, artist) in artists.enumerated() {
         group.addTask {
           var url = artist.imageUrl
-          if url == nil, let found = await service.bestMatchArtistImageUrl(for: artist.name) {
+          if url == nil, !artist.isSportsOnly, let found = await service.bestMatchArtistImageUrl(for: artist.name) {
             url = AppleMusicService.resolvedArtworkURL(found, size: 300)
           }
           return (offset, await downloadImage(url))

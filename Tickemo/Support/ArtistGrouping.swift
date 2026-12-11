@@ -51,6 +51,30 @@ enum ArtistGrouping {
     let latestPastDateText: String // "-" if no past show
     let coverImageData: Data?
     let artistImageUrl: String?
+    /// スポーツ観戦の記録にしか出てこない名前（チーム・選手）。Apple Music
+    /// の名前検索で写真を補うと別人の写真が当たるので、補完の対象外にする。
+    let isSportsOnly: Bool
+  }
+
+  static func isSportsRecord(_ record: CD_ChekiRecord) -> Bool {
+    LiveType.normalized(record.liveType) == .sports
+  }
+
+  /// スポーツ観戦の記録にしか出てこない名前の集合（小文字のキー）。
+  static func sportsOnlyKeys(in records: [CD_ChekiRecord]) -> Set<String> {
+    var sports = Set<String>()
+    var other = Set<String>()
+    for record in records {
+      let isSports = isSportsRecord(record)
+      for name in names(for: record) {
+        if isSports {
+          sports.insert(name.lowercased())
+        } else {
+          other.insert(name.lowercased())
+        }
+      }
+    }
+    return sports.subtracting(other)
   }
 
   /// Groups `records` by artist name (case-insensitive/trimmed), sorted by
@@ -83,7 +107,8 @@ enum ArtistGrouping {
           showCount: bucket.records.count,
           latestPastDateText: latestPastDate(in: bucket.records),
           coverImageData: bucket.records.first(where: { $0.coverImageData != nil })?.coverImageData,
-          artistImageUrl: bucket.imageUrl
+          artistImageUrl: bucket.imageUrl,
+          isSportsOnly: bucket.records.allSatisfy(isSportsRecord)
         )
       }
       .sorted {

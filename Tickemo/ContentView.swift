@@ -120,7 +120,7 @@ struct ContentView: View {
   private var tabs: some View {
     TabView(selection: $selectedTab) {
       NavigationStack(path: $homePath) {
-        RecordListView()
+        RecordListView(path: $homePath)
       }
       .tag(0)
       .tabItem {

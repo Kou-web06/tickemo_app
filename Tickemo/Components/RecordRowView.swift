@@ -12,6 +12,43 @@ import SwiftUI
 struct RecordRowView: View {
   @ObservedObject var record: CD_ChekiRecord
 
+  var body: some View {
+    TicketStubView(content: TicketStubContent(record: record))
+      .task(id: record.coverImageData) {
+        // 詳細画面の背景色を先読みしておき、開いた瞬間に白背景が見えるのを防ぐ
+        DominantColorCache.shared.prewarm(record.coverImageData)
+      }
+  }
+}
+
+/// チケットの券面に載せる値。
+struct TicketStubContent {
+  var liveName: String?
+  var artistDisplay: ArtistDisplayResult
+  var date: String?
+  var venue: String?
+  var seat: String?
+  var coverImageData: Data?
+  var qrCode: String?
+}
+
+extension TicketStubContent {
+  init(record: CD_ChekiRecord) {
+    self.init(
+      liveName: record.liveName,
+      artistDisplay: record.artistDisplay,
+      date: record.date,
+      venue: record.venue,
+      seat: record.seat,
+      coverImageData: record.coverImageData,
+      qrCode: record.qrCode
+    )
+  }
+}
+
+struct TicketStubView: View {
+  let content: TicketStubContent
+
   private static let baseSize = TicketStubShape.baseSize
   private static let imageSize: CGFloat = 73 // baseHeight(118) * 0.619, matches the RN comment "73/118"
 
@@ -51,10 +88,6 @@ struct RecordRowView: View {
       .frame(width: width, height: height)
     }
     .aspectRatio(Self.baseSize.width / Self.baseSize.height, contentMode: .fit)
-    .task(id: record.coverImageData) {
-      // 詳細画面の背景色を先読みしておき、開いた瞬間に白背景が見えるのを防ぐ
-      DominantColorCache.shared.prewarm(record.coverImageData)
-    }
   }
 
   // Right column starts just past the perforation notch (padding 16 + QR
@@ -65,7 +98,7 @@ struct RecordRowView: View {
 
   @ViewBuilder
   private var qrTile: some View {
-    QRCodeView(value: record.qrCode)
+    QRCodeView(value: content.qrCode)
       .padding(4)
       .background(Color.white)
       .clipShape(RoundedRectangle(cornerRadius: 3))
@@ -73,7 +106,7 @@ struct RecordRowView: View {
 
   @ViewBuilder
   private var jacketTile: some View {
-    if let data = record.coverImageData, let uiImage = UIImage(data: data) {
+    if let data = content.coverImageData, let uiImage = UIImage(data: data) {
       Image(uiImage: uiImage)
         .resizable()
         .scaledToFill()
@@ -89,40 +122,43 @@ struct RecordRowView: View {
     }
   }
 
-  private var artistDisplay: ArtistDisplayResult { record.artistDisplay }
-
   private var infoColumn: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(record.liveName ?? "-")
+      Text(RecordText.nonBlank(content.liveName) ?? "-")
         .font(appFont.bold(16))
         .foregroundStyle(.black)
         .lineLimit(1)
 
       (
-        Text(artistDisplay.mainText)
-          + Text(artistDisplay.showAndMore ? " and more..." : "")
+        Text(content.artistDisplay.mainText)
+          + Text(content.artistDisplay.showAndMore ? " and more..." : "")
             .foregroundStyle(Color(.systemGray))
       )
       .font(appFont.bold(12))
       .foregroundStyle(Color(white: 0.4))
       .lineLimit(1)
 
+      // 会場・座席は「あとから足す」項目なので、足していなければ行ごと出さない
       VStack(alignment: .leading, spacing: 2) {
-        detailRow(label: "DATE", value: record.date)
-        detailRow(label: "VENUE", value: record.venue)
-        detailRow(label: "SEAT", value: record.seat)
+        detailRow(label: "DATE", value: RecordText.nonBlank(content.date) ?? "-")
+        if let venue = RecordText.nonBlank(content.venue) {
+          detailRow(label: "VENUE", value: venue)
+        }
+        if let seat = RecordText.nonBlank(content.seat) {
+          detailRow(label: "SEAT", value: seat)
+        }
       }
       .padding(.top, 4)
     }
   }
 
-  private func detailRow(label: String, value: String?) -> some View {
+  private func detailRow(label: String, value: String) -> some View {
     HStack(spacing: 6) {
       Text(label)
         .font(appFont.bold(13))
         .foregroundStyle(Color(white: 0.6))
         .frame(minWidth: 40, alignment: .leading)
-      Text(value?.isEmpty == false ? value! : "-")
+      Text(value)
         .font(appFont.regular(13))
         .foregroundStyle(.black)
         .lineLimit(1)

@@ -8,7 +8,7 @@ import UIKit
 /// `expo-image-picker { allowsEditing: true, aspect: [1,1] }` used by
 /// ProfileEditScreen. A screen-local exception to this codebase's usual
 /// `PhotosPicker` + automatic center-crop convention (see
-/// `RecordFormView`/`ImageCropping.swift`), specifically because
+/// `RecordItemEditorView`/`ImageCropping.swift`), specifically because
 /// ProfileEditView is in scope for RN-exact interactive-crop parity.
 struct ImagePickerRepresentable: UIViewControllerRepresentable {
   var sourceType: UIImagePickerController.SourceType = .photoLibrary

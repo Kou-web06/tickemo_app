@@ -29,7 +29,8 @@ struct RecordDetailView: View {
 
   @State private var showingEditSheet = false
   @State private var showingDeleteConfirmation = false
-  @State private var showingSetlistEditor = false
+  @State private var addingTarget: RecordEditTarget?
+  @State private var showingPaywall = false
   @State private var isSetlistExpanded = true
   @State private var showingShareSheet = false
 
@@ -119,8 +120,10 @@ struct RecordDetailView: View {
               .padding(.top, 60)
           }
 
-          setlistSection
-            .padding(.top, 60)
+          if !record.sortedSetlistItems.isEmpty {
+            setlistSection
+              .padding(.top, 60)
+          }
 
           if let coordinate = record.venueCoordinate {
             venueSection(coordinate: coordinate)
@@ -141,9 +144,17 @@ struct RecordDetailView: View {
             memoSection(memo)
               .padding(.top, 60)
           }
+
+          if !addableItems.isEmpty {
+            addOnSection
+              .padding(.top, 60)
+          }
         }
         .padding(.horizontal, 22)
         .padding(.bottom, 40)
+        // 項目を足して戻ったとき、新しいセクションと追加ボタンの並びが
+        // 一度に切り替わらず伸び縮みして見えるように
+        .animation(.recordFormResize, value: addableItems)
       }
     }
     .coordinateSpace(name: "scroll")
@@ -209,16 +220,25 @@ struct RecordDetailView: View {
       }
     }
     .sheet(isPresented: $showingEditSheet) {
-      RecordFormView(record: record)
+      RecordEditHubView(record: record)
+    }
+    .sheet(item: $addingTarget) { target in
+      NavigationStack {
+        if case .item(.setlist) = target {
+          SetlistEditorView(record: record)
+        } else {
+          RecordItemEditorView(record: record, target: target)
+        }
+      }
+    }
+    .sheet(isPresented: $showingPaywall) {
+      PaywallView()
     }
     .task(id: galleryImageKey) {
       photoThumbnails = await Self.makeThumbnails(from: record.galleryImages.compactMap(\.data))
     }
     .fullScreenCover(item: $photoViewerRoute) { route in
       LivePhotoViewer(photos: record.galleryImages.compactMap(\.data), initialIndex: route.index)
-    }
-    .sheet(isPresented: $showingSetlistEditor) {
-      SetlistEditorView(record: record)
     }
     .sheet(isPresented: $showingShareSheet) {
       ShareSheetView(record: record)
@@ -370,12 +390,14 @@ struct RecordDetailView: View {
 
       Spacer(minLength: 0)
 
-      HStack(spacing: 7) {
-        Image("Wallet")
-          .foregroundStyle(secondaryTextColor)
-        Text(priceText)
-          .font(appFont.bold(17))
-          .foregroundStyle(secondaryTextColor)
+      if record.isTicketPriceEntered {
+        HStack(spacing: 7) {
+          Image("Wallet")
+            .foregroundStyle(secondaryTextColor)
+          Text(priceText)
+            .font(appFont.bold(17))
+            .foregroundStyle(secondaryTextColor)
+        }
       }
     }
   }
@@ -413,27 +435,38 @@ struct RecordDetailView: View {
               .tracking(1.1)
           }
         }
-        Text(record.venue?.isEmpty == false ? record.venue! : "-")
-          .font(appFont.bold(16))
-          .foregroundStyle(primaryTextColor)
+        if let venue = RecordText.nonBlank(record.venue) {
+          Text(venue)
+            .font(appFont.bold(16))
+            .foregroundStyle(primaryTextColor)
+        }
       }
 
-      VStack(alignment: .leading, spacing: 16) {
-        timeLine(label: "OPEN", value: record.startTime)
-        timeLine(label: "START", value: record.endTime)
+      // 開場・開演は「あとから足す」項目。足していない方は行ごと出さない
+      let openTime = RecordText.nonBlank(record.startTime)
+      let startTime = RecordText.nonBlank(record.endTime)
+      if openTime != nil || startTime != nil {
+        VStack(alignment: .leading, spacing: 16) {
+          if let openTime {
+            timeLine(label: "OPEN", value: openTime)
+          }
+          if let startTime {
+            timeLine(label: "START", value: startTime)
+          }
+        }
+        .padding(.top, 10)
+        .frame(minWidth: 100)
       }
-      .padding(.top, 10)
-      .frame(minWidth: 100)
     }
   }
 
-  private func timeLine(label: String, value: String?) -> some View {
+  private func timeLine(label: String, value: String) -> some View {
     HStack(alignment: .lastTextBaseline, spacing: 14) {
       Text(label)
         .font(appFont.bold(14))
         .foregroundStyle(secondaryTextColor)
         .tracking(1)
-      Text(value?.isEmpty == false ? value! : "--:--")
+      Text(value)
         .font(appFont.bold(22))
         .foregroundStyle(primaryTextColor)
     }
@@ -570,21 +603,13 @@ struct RecordDetailView: View {
           .font(appFont.bold(18))
           .foregroundStyle(primaryTextColor)
         Spacer()
-        // 編集はツールバーの編集ボタン（RecordFormView）に一本化したので、
-        // ここには置かない。セトリが既にある場合だけ開閉トグルを出す —
-        // 空の場合はそもそも畳む中身がないので "Add Setlist" のまま。
-        if record.sortedSetlistItems.isEmpty {
-          Button("Add Setlist") {
-            showingSetlistEditor = true
-          }
-          .font(appFont.bold(14))
-        } else {
-          playlistExportButton
-          collapseToggleButton
-        }
+        // セトリが空のときはこのセクションごと出さず、下の「あとから足す」
+        // から追加する。編集はツールバーの編集ボタン（RecordEditHubView）から。
+        playlistExportButton
+        collapseToggleButton
       }
 
-      if !record.sortedSetlistItems.isEmpty && isSetlistExpanded {
+      if isSetlistExpanded {
         VStack(spacing: 8) {
           ForEach(Array(record.sortedSetlistItems.enumerated()), id: \.element.objectID) { index, item in
             setlistRow(item, songNumber: songNumber(for: item))
@@ -964,6 +989,68 @@ struct RecordDetailView: View {
           .lineSpacing(6)
       }
     }
+  }
+
+  // MARK: - Add-ons
+
+  private var addableItems: [RecordAddOnItem] {
+    RecordAddOnItem.addable(for: record, isPast: isPast)
+  }
+
+  /// まだ足していない項目の追加ボタン。ライブ前は会場・時間などを、
+  /// ライブ後はセトリ・写真・感想を先に並べる（RecordAddOnItem.displayOrder）。
+  private var addOnSection: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text("#add")
+          .font(appFont.bold(18))
+          .foregroundStyle(primaryTextColor)
+        Text(isPast ? "ライブの思い出を残そう" : "当日までに入れておくと便利です")
+          .font(appFont.regular(13))
+          .foregroundStyle(secondaryTextColor)
+      }
+
+      LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+        ForEach(addableItems) { item in
+          addOnButton(item)
+        }
+      }
+    }
+  }
+
+  private func addOnButton(_ item: RecordAddOnItem) -> some View {
+    let isLocked = item.requiresPlus && !PurchasesService.shared.isPremium
+    return Button {
+      HapticsPreferenceService.shared.impact(.light)
+      if isLocked {
+        showingPaywall = true
+      } else {
+        addingTarget = .item(item)
+      }
+    } label: {
+      HStack(spacing: 8) {
+        RecordAddOnIcon(item: item, size: 16)
+        Text(item.label)
+          .font(appFont.bold(14))
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+        Spacer(minLength: 0)
+        HugeIconView(icon: HugeIcons.add01, size: 14)
+      }
+      .foregroundStyle(primaryTextColor)
+      .padding(.horizontal, 14)
+      .padding(.vertical, 14)
+      .background(setlistCardBackground)
+      .clipShape(RoundedRectangle(cornerRadius: 14))
+      // 行内に置くと2列のマスでは項目名が切れるので、角に重ねる
+      .overlay(alignment: .topTrailing) {
+        if isLocked {
+          PlusBadge()
+            .offset(x: 4, y: -6)
+        }
+      }
+    }
+    .buttonStyle(.plain)
   }
 
   // MARK: - Toolbar

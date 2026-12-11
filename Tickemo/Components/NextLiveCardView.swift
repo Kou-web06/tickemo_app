@@ -155,8 +155,10 @@ struct NextLiveCardView: View {
   private var metaText: String {
     let dateText = record.date?.isEmpty == false ? record.date! : "-"
     let startTimeSuffix = record.startTime?.isEmpty == false ? "  \(record.startTime!)" : ""
-    let venueText = record.venue?.isEmpty == false ? record.venue! : "-"
-    return "DATE    \(dateText)\(startTimeSuffix)\nVENUE    \(venueText)"
+    guard let venue = RecordText.nonBlank(record.venue) else {
+      return "DATE    \(dateText)\(startTimeSuffix)"
+    }
+    return "DATE    \(dateText)\(startTimeSuffix)\nVENUE    \(venue)"
   }
 
   private var qrButton: some View {

@@ -9,6 +9,7 @@
         <attribute name="date" optional="YES" attributeType="String"/>
         <attribute name="detail" optional="YES" attributeType="String"/>
         <attribute name="endTime" optional="YES" attributeType="String"/>
+        <attribute name="hasTicketPrice" optional="YES" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
         <attribute name="id" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
         <attribute name="imagePath" optional="YES" attributeType="String"/>
         <attribute name="liveName" optional="YES" attributeType="String"/>

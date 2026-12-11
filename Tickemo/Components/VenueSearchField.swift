@@ -1,7 +1,7 @@
 import SwiftUI
 import MapKit
 
-/// Reconnects RecordFormView's venue field to MapKit search, resolving a
+/// Reconnects the record venue field to MapKit search, resolving a
 /// real coordinate for VenueMapCardView. Deliberately NOT the same
 /// "search-only, must pick a suggestion" shape as ArtistSearchField:
 /// `name` stays a plain, always-editable TextField (free text still saves

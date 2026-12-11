@@ -62,6 +62,12 @@ struct ArtistDetailView: View {
     allRecords.filter { ArtistGrouping.matches($0, artistName: artistName) }
   }
 
+  /// `ArtistGrouping.Tile.isSportsOnly` 参照。チーム名で Apple Music を
+  /// 引くと別人の写真・紹介文が出るので、補完も紹介文の取得もしない。
+  private var isSportsOnly: Bool {
+    !records.isEmpty && records.allSatisfy(ArtistGrouping.isSportsRecord)
+  }
+
   private var pastRecords: [CD_ChekiRecord] {
     let today = ArtistGrouping.utcCalendar.startOfDay(for: Date())
     return records.filter { record in
@@ -119,14 +125,14 @@ struct ArtistDetailView: View {
     // アーティストページだけダークモードでもヘッダーが白っぽく浮いて見える。
     .background((hasHeroImage ? dominantColor : Color(.systemBackground)).ignoresSafeArea())
     .task(id: artistName) {
-      guard heroImageUrl == nil, backfillImageUrl == nil else { return }
+      guard heroImageUrl == nil, backfillImageUrl == nil, !isSportsOnly else { return }
       guard let url = await appleMusicService.bestMatchArtistImageUrl(for: artistName) else { return }
       // 800px はグリッドタイル・Report 行と同じ解像度。URL 文字列が一致する
       // ことで DominantColorCache の先読み結果（URL キー）がここでも当たる
       backfillImageUrl = AppleMusicService.resolvedArtworkURL(url, size: 800)
     }
     .task(id: artistName) {
-      guard let details = await appleMusicService.bestMatchArtist(for: artistName) else { return }
+      guard !isSportsOnly, let details = await appleMusicService.bestMatchArtist(for: artistName) else { return }
       artistGenre = details.genreNames.first
       // 優先度は standard → short
       if let standard = details.editorialNotes?.standard, !standard.isEmpty {

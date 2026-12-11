@@ -14,7 +14,7 @@ enum DateFormatting {
 
   /// The single fixed timezone all date/time string conversions use.
   /// SwiftUI views that let the user pick a `date`/`startTime`/`endTime`
-  /// value (e.g. RecordFormView's DatePickers) must inject this via
+  /// value (e.g. RecordCreateView's DatePicker) must inject this via
   /// `.environment(\.timeZone, DateFormatting.timeZone)` so what's shown on
   /// screen and what gets parsed/formatted here stay in sync — otherwise
   /// DatePicker interprets/produces Date values in the device's local

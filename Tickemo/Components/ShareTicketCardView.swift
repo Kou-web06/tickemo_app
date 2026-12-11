@@ -33,10 +33,18 @@ struct ShareTicketCardView: View {
     return names.isEmpty ? "-" : names.joined(separator: " / ")
   }
 
-  private var startText: String {
-    if let endTime = record.endTime, !endTime.isEmpty { return endTime }
-    if let startTime = record.startTime, !startTime.isEmpty { return startTime }
-    return "18:00"
+  /// 開演（endTime）優先、無ければ開場（startTime）。以前はどちらも無いと
+  /// "18:00" を印字していたが、入力していない時刻が画像に載ってしまうので、
+  /// 時刻・会場は値があるときだけ行を出し、下の行を詰める。
+  private var detailRows: [(label: String, value: String)] {
+    var rows = [(label: "DATE", value: RecordText.nonBlank(record.date) ?? "-")]
+    if let time = RecordText.nonBlank(record.endTime) ?? RecordText.nonBlank(record.startTime) {
+      rows.append((label: "START", value: time))
+    }
+    if let venue = RecordText.nonBlank(record.venue) {
+      rows.append((label: "VENUE", value: venue))
+    }
+    return rows
   }
 
   @Environment(\.appFontChoice) private var appFont
@@ -77,15 +85,11 @@ struct ShareTicketCardView: View {
       .clipped()
       .offset(x: textLeft, y: height * 0.33)
 
-      labelValueRow(label: "DATE", value: record.date?.isEmpty == false ? record.date! : "-")
-        .offset(x: textLeft, y: height * 0.5)
-
-      labelValueRow(label: "START", value: startText)
-        .offset(x: textLeft, y: height * 0.55)
-
-      labelValueRow(label: "VENUE", value: record.venue?.isEmpty == false ? record.venue! : "-", lineLimit: 1)
-        .frame(width: width - textLeft - width * 0.25, alignment: .leading)
-        .offset(x: textLeft, y: height * 0.6)
+      ForEach(Array(detailRows.enumerated()), id: \.offset) { index, row in
+        labelValueRow(label: row.label, value: row.value)
+          .frame(width: width - textLeft - width * 0.25, alignment: .leading)
+          .offset(x: textLeft, y: height * (0.5 + 0.05 * CGFloat(index)))
+      }
 
       qrCode
         .offset(x: width - width * 0.09 - qrContainerSize, y: height - height * 0.31 - qrContainerSize)

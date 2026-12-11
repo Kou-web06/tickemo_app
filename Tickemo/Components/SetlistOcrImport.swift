@@ -9,11 +9,11 @@ import PhotosUI
 /// `.sheet` / `.fullScreenCover` / `.photosPicker` は、その行が再評価された瞬間
 /// （OCR 中のスピナー表示、`items` の変化、キーボード表示など）にセルごと
 /// 破棄され、呈示が巻き戻る。UIKit 側は最寄りの presented controller を辿るため、
-/// 巻き戻りが親シート（＝ホーム上に重ねた `RecordFormView`）まで波及して
-/// フォーム自体が閉じてしまう。`.background { Color.clear.sheet(...) }` に
+/// 巻き戻りが親シート（＝詳細画面に重ねたセットリスト編集シート）まで
+/// 波及してシート自体が閉じてしまう。`.background { Color.clear.sheet(...) }` に
 /// 逃がしても、その `Color.clear` は同じセルの子のままなので解決しない。
 ///
-/// 対策として呈示系はすべてここへ集約し、`RecordFormView` の `Form`
+/// 対策として呈示系はすべてここへ集約し、`SetlistEditorView` の `List`
 /// （Section の外＝再利用されない安定したアンカー）に `.setlistOcrImport(...)`
 /// として適用する。`SetlistDraftEditorView` 側はトリガー（ダイアログ表示要求）と
 /// 進捗表示だけを `SetlistOcrBridge` 経由で受け渡す。
@@ -49,7 +49,7 @@ extension View {
   }
 }
 
-/// `items` は `RecordFormView` の `@State` を親経由で共有しているため、
+/// `items` は `SetlistEditorView` の `@State` を親経由で共有しているため、
 /// 検索結果の書き戻しは必ずメインスレッドで行う必要がある（バックグラウンドの
 /// 書き戻しとユーザーの行削除がぶつかると、配列への同時アクセスでクラッシュする
 /// — 実際に「まとめて追加でいらない曲を削除中に落ちた」という報告があった）。
@@ -80,7 +80,7 @@ private struct SetlistOcrImportModifier: ViewModifier {
           // Wait for the confirmation dialog to fully dismiss before presenting
           // the next sheet. Presenting while the UIAlertController is still
           // animating out causes a UIKit presentation conflict that propagates
-          // up and dismisses the parent RecordFormView sheet.
+          // up and dismisses the parent setlist editor sheet.
           Task { @MainActor in
             try? await Task.sleep(nanoseconds: 350_000_000)
             if UIImagePickerController.isSourceTypeAvailable(.camera) {

@@ -40,4 +40,13 @@ enum LiveType: String, CaseIterable, Identifiable {
     guard let raw else { return .oneMan }
     return LiveType(rawValue: raw) ?? .oneMan
   }
+
+  /// 種類の選択肢。スポーツ観戦は新規には選べないようにしたが、既存の
+  /// スポーツ記録を編集するときは、その記録の種類として残しておく
+  /// （外すと編集のたびにワンマン扱いへ変わり、チーム名で保存できなくなる）。
+  static func selectableCases(current: LiveType?) -> [LiveType] {
+    allCases.filter { $0 != .sports || current == .sports }
+  }
+
+  var isMultiArtist: Bool { self == .twoMan || self == .festival }
 }

@@ -58,7 +58,9 @@ struct ArtistGridItemView: View {
         DominantColorCache.shared.prewarm(urlString: urlString, mode: .dominant)
         return
       }
-      guard let url = await appleMusicService.bestMatchArtistImageUrl(for: tile.name) else { return }
+      guard !tile.isSportsOnly,
+            let url = await appleMusicService.bestMatchArtistImageUrl(for: tile.name)
+      else { return }
       backfillImageUrl = AppleMusicService.resolvedArtworkURL(url, size: 800)
     }
   }

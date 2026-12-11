@@ -3,9 +3,9 @@ import SwiftUI
 /// Ports LiveEditScreen.tsx's `TimePickerModal`: a row showing the current
 /// "HH:mm" value that opens a sheet with a two-column wheel (Hour 0-23,
 /// Minute restricted to :00/:30 — RN never allows any other minute value)
-/// plus Cancel/Done buttons. `RecordFormView` binds this directly to a
-/// "HH:mm" string, matching how the value is actually stored on
-/// `CD_ChekiRecord.startTime`/`endTime`.
+/// plus Cancel/Done buttons. Binds directly to a "HH:mm" string, matching
+/// how the value is actually stored on `CD_ChekiRecord.startTime`/`endTime`
+/// — an empty string means "not set" (shown as 未設定).
 struct TimeWheelPickerField: View {
   var label: String
   @Binding var value: String
@@ -26,7 +26,7 @@ struct TimeWheelPickerField: View {
       HStack {
         Text(label).foregroundStyle(.primary)
         Spacer()
-        Text(value).foregroundStyle(.secondary)
+        Text(value.isEmpty ? "未設定" : value).foregroundStyle(.secondary)
       }
       .contentShape(Rectangle())
     }

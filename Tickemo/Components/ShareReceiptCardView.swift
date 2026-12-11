@@ -62,7 +62,9 @@ struct ShareReceiptCardView: View {
           .padding(.bottom, 24)
 
         VStack(alignment: .leading, spacing: 4) {
-          infoLine("VENUE: \(record.venue?.isEmpty == false ? record.venue! : "-")")
+          if let venue = RecordText.nonBlank(record.venue) {
+            infoLine("VENUE: \(venue)")
+          }
           infoLine("DATE : \(record.date?.isEmpty == false ? record.date! : "-")")
           infoLine("EVENT: \(record.liveName?.isEmpty == false ? record.liveName! : "-")")
           artistInfoLine("ARTIST: \(artistLabel)")

@@ -2,7 +2,7 @@ import SwiftUI
 import MusicKit
 import UIKit
 
-/// Ports components/ArtistInput.tsx: the RecordFormView artist field is the
+/// Ports components/ArtistInput.tsx: the record artist field is the
 /// canonical capture point for an artist's official MusicKit photo — once a
 /// suggestion is picked here, `imageUrl` is saved on the record and every
 /// other screen (Statistics TOP/ALL ARTISTS, ArtistDetail hero, Collection
@@ -24,6 +24,7 @@ struct ArtistSearchField: View {
   // user has no way to tell why photos never show up.
   @State private var authorizationStatus = MusicAuthorization.currentStatus
   @State private var isEditingNickname = false
+  @State private var foundNothing = false
 
   private let service = AppleMusicService()
 
@@ -41,6 +42,12 @@ struct ArtistSearchField: View {
           }
           if !suggestions.isEmpty {
             dropdown
+          } else if foundNothing && authorizationStatus == .authorized {
+            // 候補から選ばないと保存できないので、打っただけで止まって
+            // しまわないよう「見つからなかった」ことをはっきり出す
+            Text("見つかりませんでした。カタカナ・英語など別の表記でも探してみてください")
+              .font(appFont.regular(12))
+              .foregroundStyle(.secondary)
           }
         }
       }
@@ -101,9 +108,11 @@ struct ArtistSearchField: View {
       .accessibilityLabel("表示名を編集")
       Spacer(minLength: 8)
       Button {
-        name = ""
-        imageUrl = nil
-        searchTerm = ""
+        withAnimation(.recordFormResize) {
+          name = ""
+          imageUrl = nil
+          searchTerm = ""
+        }
       } label: {
         HugeIconView(icon: HugeIcons.cancelCircle, size: 20)
           .foregroundStyle(Color(white: 0.6))
@@ -188,9 +197,15 @@ struct ArtistSearchField: View {
     searchTask?.cancel()
     let trimmed = term.trimmingCharacters(in: .whitespaces)
     guard !trimmed.isEmpty else {
-      suggestions = []
+      withAnimation(.recordFormResize) {
+        suggestions = []
+        foundNothing = false
+      }
       isSearching = false
       return
+    }
+    if foundNothing {
+      withAnimation(.recordFormResize) { foundNothing = false }
     }
     isSearching = true
     searchTask = Task {
@@ -198,16 +213,22 @@ struct ArtistSearchField: View {
       guard !Task.isCancelled else { return }
       let results = (try? await service.searchArtists(term: trimmed)) ?? []
       guard !Task.isCancelled else { return }
-      suggestions = results
+      withAnimation(.recordFormResize) {
+        suggestions = results
+        foundNothing = results.isEmpty
+      }
       isSearching = false
       authorizationStatus = MusicAuthorization.currentStatus
     }
   }
 
   private func select(_ artist: AppleMusicService.ArtistResult) {
-    name = artist.name
-    imageUrl = artist.imageUrl.isEmpty ? nil : artist.imageUrl
-    searchTerm = ""
-    suggestions = []
+    withAnimation(.recordFormResize) {
+      name = artist.name
+      imageUrl = artist.imageUrl.isEmpty ? nil : artist.imageUrl
+      searchTerm = ""
+      suggestions = []
+      foundNothing = false
+    }
   }
 }

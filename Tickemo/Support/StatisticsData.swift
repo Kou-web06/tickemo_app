@@ -12,6 +12,8 @@ struct RankedArtist: Identifiable {
   let name: String
   let count: Int
   let artistImageUrl: String?
+  /// `ArtistGrouping.Tile.isSportsOnly` 参照（写真の補完をしない）
+  let isSportsOnly: Bool
 }
 
 struct ArtistArchiveEntry: Identifiable {
@@ -97,8 +99,15 @@ enum StatisticsData {
 
   static func summary(_ records: [CD_ChekiRecord]) -> StatisticsSummary {
     let artistKeys = Set(records.flatMap(ArtistGrouping.names(for:)).map { $0.lowercased() })
-    let venues = Set(records.compactMap(\.venue))
+    let venues = Set(records.compactMap(countedVenue))
     return StatisticsSummary(totalLives: records.count, totalArtists: artistKeys.count, totalVenues: venues.count)
+  }
+
+  /// 旧 RN から移行したデータには会場が空文字のものがあり得る。それを
+  /// 「名前の無い会場」として数えないよう、空白だけの値も落とす。
+  private static func countedVenue(_ record: CD_ChekiRecord) -> String? {
+    guard let venue = record.venue, !venue.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+    return venue
   }
 
   // MARK: - Shared rank helper
@@ -130,7 +139,8 @@ enum StatisticsData {
         rank: rank(for: tile.showCount, among: keptCounts),
         name: tile.name,
         count: tile.showCount,
-        artistImageUrl: tile.artistImageUrl
+        artistImageUrl: tile.artistImageUrl,
+        isSportsOnly: tile.isSportsOnly
       )
     }
   }
@@ -208,7 +218,7 @@ enum StatisticsData {
   // MARK: - Top venues (hard top-3, no tie-expansion)
 
   static func topVenues(_ records: [CD_ChekiRecord]) -> [RankedVenue] {
-    let counts = Dictionary(grouping: records.compactMap(\.venue), by: { $0 }).mapValues(\.count)
+    let counts = Dictionary(grouping: records.compactMap(countedVenue), by: { $0 }).mapValues(\.count)
     let sorted = counts.sorted { lhs, rhs in
       lhs.value == rhs.value ? lhs.key < rhs.key : lhs.value > rhs.value
     }

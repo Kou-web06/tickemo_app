@@ -4,6 +4,8 @@ import Foundation
 struct YearRecapArtist: Equatable {
   let name: String
   let imageUrl: String?
+  /// `ArtistGrouping.Tile.isSportsOnly` 参照（写真の補完をしない）
+  let isSportsOnly: Bool
 }
 
 /// 「ホームと呼べる会場」ページの地図に刺すピン1本ぶん。座標は記録に保存済みのものを使い、
@@ -112,7 +114,7 @@ enum YearRecapData {
       featuredRecords: Array(chronological.reversed().prefix(maxFeaturedRecords)),
       artists: ArtistGrouping.tiles(from: filtered)
         .prefix(maxFloatingArtists)
-        .map { YearRecapArtist(name: $0.name, imageUrl: $0.artistImageUrl) },
+        .map { YearRecapArtist(name: $0.name, imageUrl: $0.artistImageUrl, isSportsOnly: $0.isSportsOnly) },
       venues: venues(from: filtered),
       totalSpending: StatisticsData.totalSpending(filtered)
     )

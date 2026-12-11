@@ -209,6 +209,20 @@ final class StatisticsDataTests: XCTestCase {
 
   // MARK: - Summary case sensitivity asymmetry
 
+  func testBlankVenuesAreNeitherCountedNorRanked() {
+    let records = [
+      makeRecord(date: "2020-01-01", venue: ""),
+      makeRecord(date: "2020-01-02", venue: "  "),
+      makeRecord(date: "2020-01-03", venue: ""),
+      makeRecord(date: "2020-01-04", venue: nil),
+      makeRecord(date: "2020-01-05", venue: "Budokan"),
+    ]
+    try? context.save()
+
+    XCTAssertEqual(StatisticsData.summary(records).totalVenues, 1)
+    XCTAssertEqual(StatisticsData.topVenues(records).map(\.name), ["Budokan"])
+  }
+
   func testSummaryArtistsCaseInsensitiveVenuesCaseSensitive() {
     let records = [
       makeRecord(artist: "Yoasobi", date: "2020-01-01", venue: "Zepp Tokyo"),

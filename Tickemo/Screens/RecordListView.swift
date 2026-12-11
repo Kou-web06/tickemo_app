@@ -24,6 +24,9 @@ enum RecordViewMode {
 private let freeTicketLimit = 3
 
 struct RecordListView: View {
+  /// ホームタブの NavigationStack の経路。新規追加したチケットの詳細を開くのに使う。
+  @Binding var path: NavigationPath
+
   @Environment(\.managedObjectContext) private var viewContext
   @Environment(\.colorScheme) private var systemColorScheme
 
@@ -37,6 +40,7 @@ struct RecordListView: View {
   @State private var filter: RecordFilter = .all
   @State private var viewMode: RecordViewMode = .list
   @State private var showingCreateSheet = false
+  @State private var createdRecord: CD_ChekiRecord?
   @State private var showingPaywall = false
 
   private let filterAccent = Color(red: 0.604, green: 0.486, blue: 0.973)
@@ -207,8 +211,14 @@ struct RecordListView: View {
     .navigationDestination(for: ArtistRoute.self) { route in
       ArtistDetailView(artistName: route.name)
     }
-    .sheet(isPresented: $showingCreateSheet) {
-      RecordFormView(record: nil)
+    // 保存したら一覧には戻さず、作ったチケットの詳細を開く（そこから
+    // 会場やセトリを「あとから足す」）。シートが閉じきってから push する。
+    .sheet(isPresented: $showingCreateSheet, onDismiss: {
+      guard let createdRecord else { return }
+      self.createdRecord = nil
+      path.append(createdRecord)
+    }) {
+      RecordCreateView { createdRecord = $0 }
     }
     .sheet(isPresented: $showingPaywall) {
       PaywallView()

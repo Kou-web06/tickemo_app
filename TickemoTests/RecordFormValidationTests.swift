@@ -6,17 +6,19 @@ final class RecordFormValidationTests: XCTestCase {
 
   private func isValid(
     liveName: String = "Some Live",
-    venue: String = "Some Venue",
     liveType: LiveType = .oneMan,
     artists: [Artist]
   ) -> Bool {
-    RecordFormValidation.isValid(liveName: liveName, venue: venue, liveType: liveType, artistEntries: artists)
+    RecordFormValidation.isValid(liveName: liveName, liveType: liveType, artistEntries: artists)
   }
 
-  func testRequiresLiveNameAndVenue() {
+  func testRequiresLiveName() {
     XCTAssertFalse(isValid(liveName: "", artists: [Artist(name: "A", imageUrl: "url")]))
-    XCTAssertFalse(isValid(venue: "", artists: [Artist(name: "A", imageUrl: "url")]))
     XCTAssertFalse(isValid(liveName: "  ", artists: [Artist(name: "A", imageUrl: "url")]))
+  }
+
+  func testVenueIsNoLongerRequired() {
+    XCTAssertTrue(isValid(artists: [Artist(name: "A", imageUrl: "url")]))
   }
 
   func testSingleArtistRequiresAnImageUrl() {
@@ -60,5 +62,42 @@ final class RecordFormValidationTests: XCTestCase {
   func testSportsStillRequiresANonEmptyName() {
     XCTAssertFalse(isValid(liveType: .sports, artists: [Artist(name: "", imageUrl: nil)]))
     XCTAssertFalse(isValid(liveType: .sports, artists: []))
+  }
+
+  func testMissingFieldsAreListedInScreenOrder() {
+    let missing = RecordFormValidation.missingFields(liveName: "", liveType: .oneMan, artistEntries: [])
+    XCTAssertEqual(missing, [.artist, .liveName])
+    XCTAssertEqual(
+      RecordFormValidation.missingMessage(missing),
+      "保存するには「アーティスト」「ライブ名」を入力してください"
+    )
+  }
+
+  func testMissingMessageIsNilWhenNothingIsMissing() {
+    let missing = RecordFormValidation.missingFields(
+      liveName: "Live",
+      liveType: .oneMan,
+      artistEntries: [Artist(name: "A", imageUrl: "url")]
+    )
+    XCTAssertTrue(missing.isEmpty)
+    XCTAssertNil(RecordFormValidation.missingMessage(missing))
+  }
+
+  func testAlreadySavedArtistWithoutImagePasses() {
+    XCTAssertTrue(isValid(artists: [Artist(name: "Old Band", imageUrl: nil, isAlreadySaved: true)]))
+  }
+
+  func testValidationInputsMarkOnlyNamesFromTheSavedRecord() {
+    let saved = [RecordEditing.ArtistEntry(name: "Old Band", imageUrl: nil)]
+    let inputs = RecordEditing.validationInputs(
+      [
+        RecordEditing.ArtistEntry(name: " Old Band ", imageUrl: nil),
+        RecordEditing.ArtistEntry(name: "Typed Name", imageUrl: nil),
+      ],
+      savedNames: saved
+    )
+    XCTAssertEqual(inputs.map(\.isAlreadySaved), [true, false])
+    XCTAssertFalse(RecordFormValidation.isArtistFulfilled(liveType: .twoMan, artistEntries: inputs))
+    XCTAssertTrue(RecordFormValidation.isArtistFulfilled(liveType: .twoMan, artistEntries: [inputs[0]]))
   }
 }

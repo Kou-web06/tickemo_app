@@ -40,7 +40,7 @@ struct StatisticsView: View {
   // Refreshed after every backfill attempt (see backfillArtistImages) so a
   // denied/restricted Apple Music permission — which otherwise makes every
   // backfill search silently return nothing — is visible here too. Someone
-  // who never opens RecordFormView's ArtistSearchField (where this same
+  // who never opens the record screens' ArtistSearchField (where this same
   // check also lives) would otherwise have no way to learn why TOP/ALL
   // ARTISTS never show photos.
   @State private var musicAuthorizationStatus = MusicAuthorization.currentStatus
@@ -251,7 +251,7 @@ struct StatisticsView: View {
 
   private var topArtistsSection: some View {
     let items = StatisticsData.topArtists(filteredRecords)
-    let missingNames = items.filter { $0.artistImageUrl == nil }.map(\.name)
+    let missingNames = items.filter { $0.artistImageUrl == nil && !$0.isSportsOnly }.map(\.name)
     return sectionContainer(title: "TOP ARTISTS") {
       if items.isEmpty {
         emptyRow
@@ -281,7 +281,10 @@ struct StatisticsView: View {
 
   private var allArtistsSection: some View {
     let items = StatisticsData.allArtists(filteredRecords)
-    let missingNames = items.filter { $0.artistImageUrl == nil }.map(\.name)
+    let sportsOnlyKeys = ArtistGrouping.sportsOnlyKeys(in: filteredRecords)
+    let missingNames = items
+      .filter { $0.artistImageUrl == nil && !sportsOnlyKeys.contains($0.id) }
+      .map(\.name)
     return sectionContainer(title: "ALL ARTISTS") {
       if items.isEmpty {
         emptyRow
