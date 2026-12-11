@@ -23,7 +23,7 @@ struct PaywallBannerView: View {
 
         HStack(spacing: 0) {
           VStack(alignment: .leading, spacing: 0) {
-            Text("24時間限定 51%オフ")
+            Text("24時間限定 50%オフ")
               .font(appFont.bold(14))
               .foregroundStyle(Color(hex: "#FFF6FD"))
 

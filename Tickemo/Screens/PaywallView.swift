@@ -5,8 +5,8 @@ import Lottie
 private let accentPurple = Color(hex: "#8B5CF6")
 private let termsURL = URL(string: "https://traveling-fahrenheit-b9b.notion.site/Tickemo-Terms-of-Use-2f65fd5d3e2d80ba8abcda85615cde4a?source=copy_link")!
 private let privacyURL = URL(string: "https://traveling-fahrenheit-b9b.notion.site/Tickemo-Privacy-Policy-2f85fd5d3e2d809b912dfc4ec2a2ed6a?source=copy_link")!
-private let defaultLifetimePriceValue = 480
-private let defaultOriginalPriceValue = 980
+private let defaultLifetimePriceValue = 980
+private let defaultOriginalPriceValue = 1980
 
 private enum PaywallPalette {
   static let background = Color(hex: "#F8F8F8")
@@ -49,6 +49,8 @@ struct PaywallView: View {
   @Environment(\.dismiss) private var dismiss
 
   @State private var package: Package?
+  /// 通常価格の商品（打ち消し線の定価表示用）。
+  @State private var usualPackage: Package?
   @State private var isLoadingOfferings = true
   @State private var isPurchasing = false
   @State private var isRestoring = false
@@ -76,7 +78,20 @@ struct PaywallView: View {
   ]
 
   private var currentPriceText: String {
-    package?.storeProduct.localizedPriceString ?? formatJPYFallback(defaultLifetimePriceValue)
+    package?.storeProduct.localizedPriceString
+      ?? formatJPYFallback(isEarlyWindow ? defaultLifetimePriceValue : defaultOriginalPriceValue)
+  }
+
+  private var originalPriceText: String {
+    usualPackage?.storeProduct.localizedPriceString ?? formatJPYFallback(defaultOriginalPriceValue)
+  }
+
+  /// 24時間限定価格の商品を表示しているときだけ定価を打ち消し線で並べる
+  /// （通常価格の商品なら同じ金額が二重に出てしまう）。
+  private var showsOriginalPrice: Bool {
+    guard let package else { return isEarlyWindow }
+    guard let usualPackage else { return isEarlyWindow }
+    return package.storeProduct.price < usualPackage.storeProduct.price
   }
 
   @Environment(\.appFontChoice) private var appFont
@@ -297,10 +312,12 @@ struct PaywallView: View {
       Spacer(minLength: 10)
 
       HStack(alignment: .lastTextBaseline, spacing: 6) {
-        Text(formatJPYFallback(defaultOriginalPriceValue))
-          .font(appFont.bold(14))
-          .foregroundStyle(PaywallPalette.planOriginalPrice)
-          .strikethrough()
+        if showsOriginalPrice {
+          Text(originalPriceText)
+            .font(appFont.bold(14))
+            .foregroundStyle(PaywallPalette.planOriginalPrice)
+            .strikethrough()
+        }
         Text(currentPriceText)
           .font(appFont.bold(20))
           .foregroundStyle(PaywallPalette.planCurrentPrice)
@@ -362,10 +379,12 @@ struct PaywallView: View {
     guard let offerings = try? await PurchasesService.shared.fetchOfferings() else { return }
     let packages = offerings.current?.availablePackages ?? []
 
+    func find(_ id: String) -> Package? {
+      packages.first { $0.identifier.lowercased() == id || $0.storeProduct.productIdentifier.lowercased() == id }
+    }
     let preferredID = EarlyOfferService.isWithinEarlyWindow() ? "tickemo_plus_lifetime" : "tickemo_plus_lifetime_usual"
-    package = packages.first {
-      $0.identifier.lowercased() == preferredID || $0.storeProduct.productIdentifier.lowercased() == preferredID
-    } ?? packages.first { $0.packageType == .lifetime } ?? packages.first
+    usualPackage = find("tickemo_plus_lifetime_usual")
+    package = find(preferredID) ?? packages.first { $0.packageType == .lifetime } ?? packages.first
   }
 
   // MARK: - Purchase (ports PaywallScreen.tsx's handlePurchase/waitForPremiumGrant)
