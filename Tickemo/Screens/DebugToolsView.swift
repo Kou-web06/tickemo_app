@@ -120,9 +120,6 @@ struct DebugToolsView: View {
         }
 
         Divider()
-        Button("Year Recap カードを再表示") {
-          YearRecapData.setDismissed(false, year: YearRecapData.campaignYear)
-        }
         Button("東京ドーム座席図（仮）") {
           showingTokyoDomeSeatMap = true
         }

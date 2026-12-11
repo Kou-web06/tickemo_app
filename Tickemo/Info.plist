@@ -90,6 +90,12 @@
 		<string>KaiseiDecol-Bold.ttf</string>
 		<string>DotGothic16-Regular.ttf</string>
 		<string>YuseiMagic-Regular.ttf</string>
+		<string>ClashDisplay-Medium.otf</string>
+		<string>ClashDisplay-Semibold.otf</string>
+		<string>ClashDisplay-Bold.otf</string>
+		<string>Satoshi-Medium.otf</string>
+		<string>Satoshi-Bold.otf</string>
+		<string>Satoshi-Black.otf</string>
 	</array>
 	<key>UIApplicationShortcutItems</key>
 	<array>

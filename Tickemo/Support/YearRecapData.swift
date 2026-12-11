@@ -1,42 +1,57 @@
 import Foundation
 
+/// 「今年参戦したライブ」ページに浮かべるアーティスト1組ぶん。
+struct YearRecapArtist: Equatable {
+  let name: String
+  let imageUrl: String?
+}
+
+/// 「ホームと呼べる会場」ページの地図に刺すピン1本ぶん。座標は記録に保存済みのものを使い、
+/// 無ければ表示側で会場名から検索する。
+struct YearRecapVenue: Equatable {
+  let name: String
+  let count: Int
+  let latitude: Double?
+  let longitude: Double?
+}
+
 /// 年末「◯◯年を振り返ろう」キャンペーン用のスナップショット。
-/// Report と同じ集計（`StatisticsData`）を再利用し、カードのティーザーと
-/// 振り返り画面の本文が同じ数字を指すようにする。
-struct YearRecapSnapshot: Equatable {
+/// Report と同じ集計（`StatisticsData`）を再利用し、Report の数字と食い違わないようにする。
+struct YearRecapSnapshot {
   let year: Int
   let summary: StatisticsSummary
   let topArtist: RankedArtist?
   let topVenue: RankedVenue?
   let topSong: RankedSong?
+  /// `topSong` が Apple Music のカタログ曲ならその ID（プレビュー再生用）。
+  let topSongCatalogId: String?
+  let monthlyBuckets: [MonthlyBucket]
   let busiestMonth: MonthlyBucket?
+  let firstLive: CD_ChekiRecord?
+  let lastLive: CD_ChekiRecord?
+  /// カードに飾るチケット。新しい順。
+  let featuredRecords: [CD_ChekiRecord]
+  /// その年に会いに行ったアーティスト（公演数の多い順）。
+  let artists: [YearRecapArtist]
+  /// その年に行った会場（回数の多い順）。先頭が TOP VENUE。
+  let venues: [YearRecapVenue]
   let totalSpending: Double
-
-  static func == (lhs: YearRecapSnapshot, rhs: YearRecapSnapshot) -> Bool {
-    lhs.year == rhs.year
-      && lhs.summary.totalLives == rhs.summary.totalLives
-      && lhs.summary.totalArtists == rhs.summary.totalArtists
-      && lhs.summary.totalVenues == rhs.summary.totalVenues
-      && lhs.topArtist?.id == rhs.topArtist?.id
-      && lhs.topArtist?.count == rhs.topArtist?.count
-      && lhs.topVenue?.id == rhs.topVenue?.id
-      && lhs.topVenue?.count == rhs.topVenue?.count
-      && lhs.topSong?.id == rhs.topSong?.id
-      && lhs.topSong?.count == rhs.topSong?.count
-      && lhs.busiestMonth?.id == rhs.busiestMonth?.id
-      && lhs.busiestMonth?.count == rhs.busiestMonth?.count
-      && lhs.totalSpending == rhs.totalSpending
-  }
 }
 
-/// Navigation value — `ArtistRoute` と同じく専用ラッパにして、
-/// 同じスタック上の他の Int / String 遷移と衝突しないようにする。
-struct YearRecapRoute: Hashable {
-  let year: Int
+/// ストーリーの1ページ。データが無いページは `YearRecapData.pages` が落とす。
+enum YearRecapPage: Hashable {
+  case intro
+  case totalLives
+  case firstLive
+  case topArtist
+  case busiestMonth
+  case topVenue
+  case topSong
+  case spending
+  case summary
 }
 
-/// 2026年振り返りキャンペーンの表示判定とスナップショット組み立て。
-/// 純粋関数のみ（UserDefaults の読み書きは呼び出し側 / `dismissal` API）。
+/// 2026年振り返りキャンペーンの表示判定とスナップショット組み立て（純粋関数のみ）。
 enum YearRecapData {
   /// 今回の年末キャンペーン対象年。
   static let campaignYear = 2026
@@ -46,50 +61,22 @@ enum YearRecapData {
     "7月", "8月", "9月", "10月", "11月", "12月",
   ]
 
-  /// `@AppStorage` 用。キャンペーン年が変わったらキーも年に合わせて更新する。
-  static var dismissedStorageKey: String { dismissedKey(year: campaignYear) }
-
-  static func dismissedKey(year: Int) -> String {
-    "yearRecapCardDismissed.\(year)"
-  }
-
   /// キャンペーン期間: 対象年の12/1 〜 翌年2月末（UTC 壁時計）。
-  /// `DateFormatting.utcCalendar` 固定 — 端末ロケールで「今月」がずれないようにする。
   static func isCampaignVisible(now: Date, year: Int = campaignYear) -> Bool {
-    let cal = DateFormatting.utcCalendar
-    let components = cal.dateComponents([.year, .month], from: now)
+    let components = DateFormatting.utcCalendar.dateComponents([.year, .month], from: now)
     guard let y = components.year, let m = components.month else { return false }
     if y == year && m >= 12 { return true }
     if y == year + 1 && m <= 2 { return true }
     return false
   }
 
-  static func isDismissed(year: Int, defaults: UserDefaults = .standard) -> Bool {
-    defaults.bool(forKey: dismissedKey(year: year))
+  /// Home / Report のカード用。期間外、または対象年に観戦済みライブが無ければ nil（カードを出さない）。
+  static func cardSnapshot(records: [CD_ChekiRecord], now: Date, year: Int = campaignYear) -> YearRecapSnapshot? {
+    guard isCampaignVisible(now: now, year: year) else { return nil }
+    return snapshot(records: records, year: year, now: now)
   }
 
-  static func setDismissed(_ dismissed: Bool, year: Int, defaults: UserDefaults = .standard) {
-    defaults.set(dismissed, forKey: dismissedKey(year: year))
-  }
-
-  /// Home / Report にカードを出すか。期間内・未dismiss・対象年に観戦済みライブがあること。
-  static func shouldShowCard(
-    records: [CD_ChekiRecord],
-    now: Date,
-    year: Int = campaignYear,
-    dismissed: Bool? = nil,
-    defaults: UserDefaults = .standard
-  ) -> Bool {
-    let wasDismissed = dismissed ?? isDismissed(year: year, defaults: defaults)
-    guard isCampaignVisible(now: now, year: year), !wasDismissed else { return false }
-    return snapshot(records: records, year: year, now: now) != nil
-  }
-
-  static func snapshot(
-    records: [CD_ChekiRecord],
-    year: Int = campaignYear,
-    now: Date
-  ) -> YearRecapSnapshot? {
+  static func snapshot(records: [CD_ChekiRecord], year: Int = campaignYear, now: Date) -> YearRecapSnapshot? {
     let attended = StatisticsData.attendedRecords(records, now: now)
     let filtered = StatisticsData.yearFiltered(attended, year: year)
     guard !filtered.isEmpty else { return nil }
@@ -98,37 +85,117 @@ enum YearRecapData {
     let busiest = months
       .filter { $0.count > 0 }
       .max { lhs, rhs in
-        if lhs.count != rhs.count { return lhs.count < rhs.count }
-        return lhs.id > rhs.id
+        lhs.count != rhs.count ? lhs.count < rhs.count : lhs.id > rhs.id
       }
+
+    let chronological = filtered
+      .compactMap { record -> (CD_ChekiRecord, Date)? in
+        guard let instant = StatisticsData.recordInstant(record) else { return nil }
+        return (record, instant)
+      }
+      .sorted { $0.1 < $1.1 }
+      .map(\.0)
+
+    let topSong = StatisticsData.topSongs(filtered).first
 
     return YearRecapSnapshot(
       year: year,
       summary: StatisticsData.summary(filtered),
       topArtist: StatisticsData.topArtists(filtered).first,
       topVenue: StatisticsData.topVenues(filtered).first,
-      topSong: StatisticsData.topSongs(filtered).first,
+      topSong: topSong,
+      topSongCatalogId: topSong.flatMap { catalogId(for: $0, in: filtered) },
+      monthlyBuckets: months,
       busiestMonth: busiest,
+      firstLive: chronological.first,
+      lastLive: chronological.count >= 2 ? chronological.last : nil,
+      featuredRecords: Array(chronological.reversed().prefix(maxFeaturedRecords)),
+      artists: ArtistGrouping.tiles(from: filtered)
+        .prefix(maxFloatingArtists)
+        .map { YearRecapArtist(name: $0.name, imageUrl: $0.artistImageUrl) },
+      venues: venues(from: filtered),
       totalSpending: StatisticsData.totalSpending(filtered)
     )
   }
 
-  /// 振り返り画面用の日本語月名。`MonthlyBucket.label` は英語略称のままなので変換する。
+  static let maxFeaturedRecords = 2
+  static let maxFloatingArtists = 12
+  static let maxMapVenues = 20
+
+  /// 会場名ごとに集計。並びは `StatisticsData.topVenues` と同じ（回数降順 → 名前昇順）なので
+  /// 先頭は TOP VENUE と一致する。座標は保存済みの記録から最初に見つかったもの。
+  static func venues(from records: [CD_ChekiRecord]) -> [YearRecapVenue] {
+    var buckets: [String: (count: Int, latitude: Double?, longitude: Double?)] = [:]
+    for record in records {
+      guard let name = record.venue, !name.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+      var bucket = buckets[name] ?? (0, nil, nil)
+      bucket.count += 1
+      if bucket.latitude == nil, let coordinate = record.venueCoordinate {
+        bucket.latitude = coordinate.latitude
+        bucket.longitude = coordinate.longitude
+      }
+      buckets[name] = bucket
+    }
+    return buckets
+      .sorted { lhs, rhs in
+        lhs.value.count == rhs.value.count ? lhs.key < rhs.key : lhs.value.count > rhs.value.count
+      }
+      .prefix(maxMapVenues)
+      .map { YearRecapVenue(name: $0.key, count: $0.value.count, latitude: $0.value.latitude, longitude: $0.value.longitude) }
+  }
+
+  /// `topSongs` のキーは songId（無ければ小文字化した曲名）。キーと一致する songId を
+  /// 持つ曲があればカタログ曲とみなす。
+  static func catalogId(for song: RankedSong, in records: [CD_ChekiRecord]) -> String? {
+    for record in records {
+      for item in record.sortedSetlistItems where item.kind == "song" {
+        if let songId = item.songId, songId == song.id { return songId }
+      }
+    }
+    return nil
+  }
+
+  /// 表示するページの並び。該当データが無いページはスキップする。
+  static func pages(for snapshot: YearRecapSnapshot) -> [YearRecapPage] {
+    var pages: [YearRecapPage] = [.intro, .totalLives]
+    if snapshot.firstLive != nil { pages.append(.firstLive) }
+    if snapshot.topArtist != nil { pages.append(.topArtist) }
+    if snapshot.busiestMonth != nil { pages.append(.busiestMonth) }
+    if snapshot.topVenue != nil { pages.append(.topVenue) }
+    if snapshot.topSong != nil { pages.append(.topSong) }
+    if snapshot.totalSpending > 0 { pages.append(.spending) }
+    pages.append(.summary)
+    return pages
+  }
+
   static func japaneseMonthName(for bucket: MonthlyBucket) -> String {
     let index = bucket.id - 1
     guard japaneseMonths.indices.contains(index) else { return bucket.label }
     return japaneseMonths[index]
   }
 
-  /// カードのサブコピー。ライブ数と（あれば）トップアーティスト表示名を1行に。
-  /// `artistDisplayName` は呼び出し側であだ名解決済みの名前を渡す。
-  static func teaserText(for snapshot: YearRecapSnapshot, artistDisplayName: String? = nil) -> String {
-    var parts: [String] = ["\(snapshot.summary.totalLives) lives"]
-    if let name = artistDisplayName, !name.isEmpty {
-      parts.append(name)
-    } else if let artist = snapshot.topArtist {
-      parts.append(artist.name)
+  /// 「月平均 1.5 回」のような一言。12で割る（その年の全月が対象）。
+  static func monthlyAverageText(for snapshot: YearRecapSnapshot) -> String {
+    let average = Double(snapshot.summary.totalLives) / 12
+    return String(format: "月平均 %.1f 回", average)
+  }
+
+  /// ライブ数に応じた称号。ストーリーとシェア画像の両方で使う。
+  static func title(forLiveCount count: Int) -> String {
+    switch count {
+    case 30...: "ライブが生活の一部"
+    case 15..<30: "現場の常連"
+    case 8..<15: "全力の推し活勢"
+    case 3..<8: "推しに会いに行く人"
+    default: "はじめの一歩"
     }
-    return parts.joined(separator: " · ")
+  }
+
+  /// `yyyy-MM-dd` を「3.14」形式に。パースできなければ元の文字列のまま。
+  static func shortDateText(_ raw: String?) -> String {
+    guard let raw, let date = DateFormatting.date(from: raw) else { return raw ?? "-" }
+    let components = DateFormatting.utcCalendar.dateComponents([.month, .day], from: date)
+    guard let month = components.month, let day = components.day else { return raw }
+    return "\(month).\(day)"
   }
 }

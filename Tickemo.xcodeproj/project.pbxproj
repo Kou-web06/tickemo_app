@@ -7,8 +7,15 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		84AF727AA055A24CC81D5A87 /* Satoshi-Black.otf in Resources */ = {isa = PBXBuildFile; fileRef = 71A2B96AC75AB93E5C0CE107 /* Satoshi-Black.otf */; };
+		670C3A106429E49FE4B04B1C /* Satoshi-Bold.otf in Resources */ = {isa = PBXBuildFile; fileRef = 15282B81CA85EA1671E36618 /* Satoshi-Bold.otf */; };
+		64EFE31EFACB776FB5454BE2 /* Satoshi-Medium.otf in Resources */ = {isa = PBXBuildFile; fileRef = E2BD85E51894B2D13824BF3A /* Satoshi-Medium.otf */; };
+		59F410CBC1E6258F10B08101 /* ClashDisplay-Bold.otf in Resources */ = {isa = PBXBuildFile; fileRef = CBFE60F471DFB9B5DF0EC0BA /* ClashDisplay-Bold.otf */; };
+		0B33CEDA521C773CDBD7EA57 /* ClashDisplay-Semibold.otf in Resources */ = {isa = PBXBuildFile; fileRef = A87AAF71A7108B0A6A16AC97 /* ClashDisplay-Semibold.otf */; };
+		4C11404FD87EFA96E2D2F164 /* ClashDisplay-Medium.otf in Resources */ = {isa = PBXBuildFile; fileRef = 5A91D5DDCD04F1F2B28C370A /* ClashDisplay-Medium.otf */; };
+		31E931CC2F45061D0CD4EFA9 /* YearRecapShareCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C68371A2A19C3DE44E2F69A /* YearRecapShareCardView.swift */; };
 		A1351F5AD84A5458C1943472 /* YearRecapCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36726224E41BED02B9687532 /* YearRecapCardView.swift */; };
-		5C414A35E67BDBD1446B7FDE /* YearRecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F73A6FC3AA8B9D8F3751C18 /* YearRecapView.swift */; };
+		5C414A35E67BDBD1446B7FDE /* YearRecapStoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F73A6FC3AA8B9D8F3751C18 /* YearRecapStoryView.swift */; };
 		8258704550B5A5CC47CFDEA7 /* YearRecapData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54DE8D77D46121A3FC16ECCB /* YearRecapData.swift */; };
 		A1BDA8B7C466CB1204420D41 /* YearRecapDataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1275FF80D8C44D89C7F0F9 /* YearRecapDataTests.swift */; };
 		00343D831727C5A94594CE03 /* ArtistArchiveBackfillCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D822652D50E7D154136A10C1 /* ArtistArchiveBackfillCardView.swift */; };
@@ -223,8 +230,15 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		71A2B96AC75AB93E5C0CE107 /* Satoshi-Black.otf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "Satoshi-Black.otf"; sourceTree = "<group>"; };
+		15282B81CA85EA1671E36618 /* Satoshi-Bold.otf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "Satoshi-Bold.otf"; sourceTree = "<group>"; };
+		E2BD85E51894B2D13824BF3A /* Satoshi-Medium.otf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "Satoshi-Medium.otf"; sourceTree = "<group>"; };
+		CBFE60F471DFB9B5DF0EC0BA /* ClashDisplay-Bold.otf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "ClashDisplay-Bold.otf"; sourceTree = "<group>"; };
+		A87AAF71A7108B0A6A16AC97 /* ClashDisplay-Semibold.otf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "ClashDisplay-Semibold.otf"; sourceTree = "<group>"; };
+		5A91D5DDCD04F1F2B28C370A /* ClashDisplay-Medium.otf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "ClashDisplay-Medium.otf"; sourceTree = "<group>"; };
+		7C68371A2A19C3DE44E2F69A /* YearRecapShareCardView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = YearRecapShareCardView.swift; sourceTree = "<group>"; };
 		36726224E41BED02B9687532 /* YearRecapCardView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = YearRecapCardView.swift; sourceTree = "<group>"; };
-		7F73A6FC3AA8B9D8F3751C18 /* YearRecapView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = YearRecapView.swift; sourceTree = "<group>"; };
+		7F73A6FC3AA8B9D8F3751C18 /* YearRecapStoryView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = YearRecapStoryView.swift; sourceTree = "<group>"; };
 		54DE8D77D46121A3FC16ECCB /* YearRecapData.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = YearRecapData.swift; sourceTree = "<group>"; };
 		AA1275FF80D8C44D89C7F0F9 /* YearRecapDataTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = YearRecapDataTests.swift; sourceTree = "<group>"; };
 		007042345632862053DEFEA7 /* SafariView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SafariView.swift; sourceTree = "<group>"; };
@@ -531,6 +545,7 @@
 		29D1925F8A2C0F0D177B7174 /* Components */ = {
 			isa = PBXGroup;
 			children = (
+				7C68371A2A19C3DE44E2F69A /* YearRecapShareCardView.swift */,
 				36726224E41BED02B9687532 /* YearRecapCardView.swift */,
 				F14C20B3287A528FE5B2D35B /* RecordRowView.swift */,
 				A2C810B48EA3C3D5F868D2A9 /* TicketStubShape.swift */,
@@ -680,6 +695,12 @@
 		E0CC3C1A304144050089897A /* Fonts */ = {
 			isa = PBXGroup;
 			children = (
+				71A2B96AC75AB93E5C0CE107 /* Satoshi-Black.otf */,
+				15282B81CA85EA1671E36618 /* Satoshi-Bold.otf */,
+				E2BD85E51894B2D13824BF3A /* Satoshi-Medium.otf */,
+				CBFE60F471DFB9B5DF0EC0BA /* ClashDisplay-Bold.otf */,
+				A87AAF71A7108B0A6A16AC97 /* ClashDisplay-Semibold.otf */,
+				5A91D5DDCD04F1F2B28C370A /* ClashDisplay-Medium.otf */,
 				E0CC3C1B3041441C0089897A /* ZenMaruGothic-Regular.ttf */,
 				E0CC3C1D304144270089897A /* ZenMaruGothic-Bold.ttf */,
 				E0CC3C1F304145180089897A /* ShipporiMincho-Regular.ttf */,
@@ -695,7 +716,7 @@
 		E351373E211F52C4C1FE19B3 /* Screens */ = {
 			isa = PBXGroup;
 			children = (
-				7F73A6FC3AA8B9D8F3751C18 /* YearRecapView.swift */,
+				7F73A6FC3AA8B9D8F3751C18 /* YearRecapStoryView.swift */,
 				663D8AB87BB759FE96E9A35E /* RecordListView.swift */,
 				EBE3BF7DB44DF1DFBBA4BD4B /* RecordDetailView.swift */,
 				0BC4EE21C788953536CB9E74 /* RecordFormView.swift */,
@@ -896,6 +917,12 @@
 			buildActionMask = 2147483647;
 			files = (
 				E0CC3C2A3041479B0089897A /* YuseiMagic-Regular.ttf in Resources */,
+				84AF727AA055A24CC81D5A87 /* Satoshi-Black.otf in Resources */,
+				670C3A106429E49FE4B04B1C /* Satoshi-Bold.otf in Resources */,
+				64EFE31EFACB776FB5454BE2 /* Satoshi-Medium.otf in Resources */,
+				59F410CBC1E6258F10B08101 /* ClashDisplay-Bold.otf in Resources */,
+				0B33CEDA521C773CDBD7EA57 /* ClashDisplay-Semibold.otf in Resources */,
+				4C11404FD87EFA96E2D2F164 /* ClashDisplay-Medium.otf in Resources */,
 				E0CC3C1C3041441C0089897A /* ZenMaruGothic-Regular.ttf in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				E0CC3C28304147630089897A /* DotGothic16-Regular.ttf in Resources */,
@@ -1019,7 +1046,7 @@
 				CB343E91A83A26DAC5822C0F /* CalendarMonth.swift in Sources */,
 				06103D883AE95BBC14312886 /* CalendarEvents.swift in Sources */,
 				9EDB014EB4555F2D362F4A98 /* StatisticsView.swift in Sources */,
-				5C414A35E67BDBD1446B7FDE /* YearRecapView.swift in Sources */,
+				5C414A35E67BDBD1446B7FDE /* YearRecapStoryView.swift in Sources */,
 				A2E7E1B441BF17659EBCAE95 /* StatisticsRankingRowView.swift in Sources */,
 				8514CB5212174CA3D1FB565B /* ArtistArchiveCardView.swift in Sources */,
 				DC8A3EBD510E47D88561F454 /* StatisticsData.swift in Sources */,
@@ -1040,6 +1067,7 @@
 				9B479366F3800DFEFB5CB76F /* SettingsPalette.swift in Sources */,
 				9700137EC389EC549D55A792 /* CustomToggleSwitch.swift in Sources */,
 				33F12676F5CB54B827FA70FB /* PaywallBannerView.swift in Sources */,
+				31E931CC2F45061D0CD4EFA9 /* YearRecapShareCardView.swift in Sources */,
 				A1351F5AD84A5458C1943472 /* YearRecapCardView.swift in Sources */,
 				ADE56C3827EFB477437A04A8 /* ImagePickerRepresentable.swift in Sources */,
 				228E26C34F43002D7FC684F0 /* ThemePreferenceService.swift in Sources */,

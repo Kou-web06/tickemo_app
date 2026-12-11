@@ -85,6 +85,8 @@ final class AppleMusicService {
     let durationSeconds: Double?
     let releaseDate: Date?
     let appleMusicUrl: String?
+    /// 30秒プレビュー（Apple Music の購読なしで再生できる）。
+    var previewUrl: String? = nil
   }
 
   // MARK: - Language
@@ -139,7 +141,12 @@ final class AppleMusicService {
       var durationInMillis: Double?
       var releaseDate: String?
       var url: String?
+      var previews: [AMPreview]?
     }
+  }
+
+  private struct AMPreview: Decodable {
+    var url: String?
   }
 
   private struct AMArtwork: Decodable {
@@ -308,9 +315,28 @@ final class AppleMusicService {
           genreName: attrs.genreNames?.first,
           durationSeconds: attrs.durationInMillis.map { $0 / 1000 },
           releaseDate: releaseDate,
-          appleMusicUrl: attrs.url
+          appleMusicUrl: attrs.url,
+          previewUrl: attrs.previews?.first?.url
         )
       } ?? []
     }
+  }
+
+  // MARK: - Preview
+
+  /// 曲の30秒プレビュー URL。カタログ ID があれば曲を直接引き、無ければ
+  /// 「曲名 アーティスト名」で検索した先頭を使う。
+  func previewURL(songId: String?, name: String, artistName: String?) async -> URL? {
+    await ensureAuthorized()
+    if let songId,
+       let url = URL(string: "https://api.music.apple.com/v1/catalog/\(Self.storefront)/songs/\(songId)"),
+       let response = try? await MusicDataRequest(urlRequest: URLRequest(url: url)).response(),
+       let decoded = try? JSONDecoder().decode(AMCollection<AMSong>.self, from: response.data),
+       let preview = decoded.data.first?.attributes?.previews?.first?.url {
+      return URL(string: preview)
+    }
+    let term = [name, artistName].compactMap { $0 }.joined(separator: " ")
+    let results = (try? await searchSongs(term: term, limit: 1)) ?? []
+    return results.first?.previewUrl.flatMap(URL.init(string:))
   }
 }
