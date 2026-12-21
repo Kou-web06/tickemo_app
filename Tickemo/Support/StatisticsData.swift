@@ -64,12 +64,9 @@ enum StatisticsData {
   /// Combines `record.date` (yyyy-MM-dd) with `record.startTime` (HH:mm, UTC)
   /// into a single instant, defaulting to midnight when startTime is absent
   /// or unparseable — mirrors RN's `parseRecordDateTime(date, startTime)`.
+  /// 実装は `ArtistGrouping.recordInstant`（写真の新旧判定と共有）。
   static func recordInstant(_ record: CD_ChekiRecord) -> Date? {
-    guard let day = DateFormatting.date(from: record.date) else { return nil }
-    guard let startTime = record.startTime, !startTime.isEmpty else { return day }
-    let parts = startTime.split(separator: ":").compactMap { Int($0) }
-    guard parts.count == 2 else { return day }
-    return DateFormatting.utcCalendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day) ?? day
+    ArtistGrouping.recordInstant(record)
   }
 
   static func attendedRecords(_ records: [CD_ChekiRecord], now: Date) -> [CD_ChekiRecord] {
@@ -159,20 +156,20 @@ enum StatisticsData {
 
   static func allArtists(_ records: [CD_ChekiRecord]) -> [ArtistArchiveEntry] {
     var order: [String] = []
-    var latest: [String: (name: String, instant: Date, artistImageUrl: String?)] = [:]
+    var latest: [String: ArtistGrouping.PreferredPhoto] = [:]
 
     for record in records {
       guard let instant = recordInstant(record) else { continue }
       for entry in ArtistGrouping.entries(for: record) {
         let key = entry.name.lowercased()
-        if let existing = latest[key] {
-          if instant > existing.instant {
-            latest[key] = (existing.name, instant, entry.imageUrl ?? existing.artistImageUrl)
-          } else if existing.artistImageUrl == nil, let url = entry.imageUrl {
-            latest[key] = (existing.name, existing.instant, url)
-          }
-        } else {
-          latest[key] = (entry.name, instant, entry.imageUrl)
+        let isNew = latest[key] == nil
+        latest[key] = ArtistGrouping.mergingPreferredPhoto(
+          existing: latest[key],
+          name: entry.name,
+          instant: instant,
+          imageUrl: entry.imageUrl
+        )
+        if isNew {
           order.append(key)
         }
       }
@@ -183,7 +180,7 @@ enum StatisticsData {
         let value = latest[key]!
         let entry = ArtistArchiveEntry(
           id: key,
-          name: value.name,
+          name: value.displayName,
           // Locale must be pinned to English — a bare .formatted(.dateTime...)
           // respects the device locale, which would silently reformat this
           // as e.g. "2024年5月10日" on a Japanese-locale device. This exact
@@ -194,10 +191,10 @@ enum StatisticsData {
           // "yyyy-MM-dd" + "HH:mm" を UTC の壁時計として組み立てるのに、
           // 整形側が端末のタイムゾーンだと日付がずれる。JST（UTC+9）では
           // 4/26 15:00 開演のチケットが 4/27 と表示されていた。
-          lastLiveDateText: value.instant.formatted(archiveDateStyle),
-          artistImageUrl: value.artistImageUrl
+          lastLiveDateText: value.latestInstant.formatted(archiveDateStyle),
+          artistImageUrl: value.imageUrl
         )
-        return (entry, value.instant)
+        return (entry, value.latestInstant)
       }
       .sorted { $0.instant > $1.instant }
       .map(\.entry)

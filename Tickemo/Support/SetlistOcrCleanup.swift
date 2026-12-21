@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Ports LiveEditScreen.tsx's OCR line-cleanup pipeline exactly:
 /// `formatSetlistText` (strip numbering/whitespace, drop MC/SE/ENCORE/
@@ -155,11 +156,61 @@ enum SetlistOcrCleanup {
   static func reviewItems(from lines: [String]) -> [ReviewItem] {
     lines.map { ReviewItem(text: $0, isSuspicious: isSuspicious($0)) }
   }
+
+  /// 確認画面用。怪しい行だけ薄いオレンジ背景を付ける。
+  static func highlightedText(_ string: String, font: UIFont) -> NSAttributedString {
+    let result = NSMutableAttributedString(
+      string: string,
+      attributes: [
+        .font: font,
+        .foregroundColor: UIColor.label,
+      ]
+    )
+    let ns = string as NSString
+    var location = 0
+    let lines = string.components(separatedBy: "\n")
+    for (index, line) in lines.enumerated() {
+      let length = (line as NSString).length
+      let range = NSRange(location: location, length: length)
+      let trimmed = line.trimmingCharacters(in: .whitespaces)
+      if !trimmed.isEmpty, isSuspicious(trimmed) {
+        result.addAttribute(
+          .backgroundColor,
+          value: UIColor.systemOrange.withAlphaComponent(0.22),
+          range: range
+        )
+      }
+      location += length
+      if index < lines.count - 1 {
+        location += 1 // newline
+        if location > ns.length { break }
+      }
+    }
+    return result
+  }
 }
 
 /// OCR 確認画面で ENCORE / MC を挿入する位置の計算。UITextView の
 /// `selectedRange` と揃えるため、位置は UTF-16 のオフセットで扱う。
 enum SetlistMarkerInsertion {
+  /// フォーカスが無いときにチップを押した場合のカーソル位置。
+  /// 末尾の空行を飛ばして、最後の中身のある行の末尾に置く
+  /// （空のまま末尾に積まれるのを避ける）。
+  static func defaultCursorUTF16(in text: String) -> Int {
+    let ns = text as NSString
+    guard ns.length > 0 else { return 0 }
+    var end = ns.length
+    while end > 0 {
+      let unit = ns.character(at: end - 1)
+      if unit == 10 /* \n */ || unit == 32 /* space */ || unit == 9 /* tab */ {
+        end -= 1
+        continue
+      }
+      break
+    }
+    return end
+  }
+
   /// カーソルのある行の末尾に「改行 + マーカー」を差し込み（曲名の行を
   /// 分断しない）、挿入後のカーソル位置（マーカーの末尾）を返す。連続で
   /// 押すとマーカーが下に積み重なる。

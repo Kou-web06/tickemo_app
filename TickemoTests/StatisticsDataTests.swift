@@ -275,15 +275,24 @@ final class StatisticsDataTests: XCTestCase {
 
   // MARK: - Top artists image selection
 
-  func testTopArtistsArtistImageUrlPicksFirstNonNilAcrossRecords() {
-    var records: [CD_ChekiRecord] = []
-    records.append(makeRecord(artist: "Artist", date: "2020-01-01"))
-    records.append(makeRecord(artist: "Artist", artistImageUrl: "official-url", date: "2020-06-01"))
+  func testTopArtistsArtistImageUrlPrefersNewestRecord() {
+    let older = makeRecord(artist: "Artist", artistImageUrl: "old-url", date: "2020-01-01")
+    let newer = makeRecord(artist: "Artist", artistImageUrl: "new-url", date: "2020-06-01")
     try? context.save()
 
-    let ranked = StatisticsData.topArtists(records)
+    let ranked = StatisticsData.topArtists([older, newer])
 
-    XCTAssertEqual(ranked.first?.artistImageUrl, "official-url")
+    XCTAssertEqual(ranked.first?.artistImageUrl, "new-url")
+  }
+
+  func testAllArtistsImagePrefersNewestWhenBothHavePhotos() {
+    let older = makeRecord(artist: "Artist", artistImageUrl: "old-url", date: "2020-01-01")
+    let newer = makeRecord(artist: "Artist", artistImageUrl: "new-url", date: "2020-12-01")
+    try? context.save()
+
+    let entries = StatisticsData.allArtists([older, newer])
+
+    XCTAssertEqual(entries.first?.artistImageUrl, "new-url")
   }
 
   // MARK: - Rank helper

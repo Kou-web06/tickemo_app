@@ -24,11 +24,12 @@ struct SetlistOcrLines: Identifiable {
 
 /// `SetlistDraftEditorView`（Form セル内）と `setlistOcrImport` モディファイア
 /// （Form レベル）を結ぶ最小の受け渡し口。
-/// - `showingSourceDialog`: 子のボタン → モディファイアの confirmationDialog
-/// - `isRecognizing`: モディファイアの OCR 進捗 → 子のスピナー／無効化
 struct SetlistOcrBridge {
   @Binding var showingSourceDialog: Bool
   @Binding var isRecognizing: Bool
+  /// ジャケ補完の進捗。total が 0 なら表示しない。
+  @Binding var backfillCompleted: Int
+  @Binding var backfillTotal: Int
 }
 
 extension View {
@@ -36,15 +37,19 @@ extension View {
   /// `Form` など再利用されないコンテナに適用すること（Section セル内は不可）。
   func setlistOcrImport(
     items: Binding<[SetlistDraftItem]>,
-    artistHint: String?,
+    artistHints: [String],
     showingSourceDialog: Binding<Bool>,
-    isRecognizing: Binding<Bool>
+    isRecognizing: Binding<Bool>,
+    backfillCompleted: Binding<Int>,
+    backfillTotal: Binding<Int>
   ) -> some View {
     modifier(SetlistOcrImportModifier(
       items: items,
-      artistHint: artistHint,
+      artistHints: artistHints,
       showingSourceDialog: showingSourceDialog,
-      isRecognizing: isRecognizing
+      isRecognizing: isRecognizing,
+      backfillCompleted: backfillCompleted,
+      backfillTotal: backfillTotal
     ))
   }
 }
@@ -57,9 +62,11 @@ extension View {
 @MainActor
 private struct SetlistOcrImportModifier: ViewModifier {
   @Binding var items: [SetlistDraftItem]
-  var artistHint: String?
+  var artistHints: [String]
   @Binding var showingSourceDialog: Bool
   @Binding var isRecognizing: Bool
+  @Binding var backfillCompleted: Int
+  @Binding var backfillTotal: Int
 
   // Camera uses fullScreenCover — a sheet clips the viewfinder and hides the shutter button.
   @State private var showingCameraPicker = false
@@ -75,7 +82,7 @@ private struct SetlistOcrImportModifier: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .confirmationDialog("まとめて追加（β版）", isPresented: $showingSourceDialog, titleVisibility: .visible) {
+      .confirmationDialog("まとめて追加", isPresented: $showingSourceDialog, titleVisibility: .visible) {
         Button("カメラで撮影") {
           // Wait for the confirmation dialog to fully dismiss before presenting
           // the next sheet. Presenting while the UIAlertController is still
@@ -97,6 +104,8 @@ private struct SetlistOcrImportModifier: ViewModifier {
           }
         }
         Button("キャンセル", role: .cancel) {}
+      } message: {
+        Text("セットリストの写真を読み取ります")
       }
       .photosPicker(isPresented: $showingLibraryPicker, selection: $photoPickerItem, matching: .images)
       .onChange(of: photoPickerItem) { _, newItem in
@@ -115,18 +124,24 @@ private struct SetlistOcrImportModifier: ViewModifier {
         .ignoresSafeArea()
       }
       .sheet(item: $reviewLines) { wrapper in
-        SetlistOcrReviewView(lines: wrapper.lines) { confirmedLines in
-          addOcrLines(confirmedLines)
+        SetlistOcrReviewView(
+          lines: wrapper.lines,
+          existingItemCount: items.count
+        ) { confirmedLines, insertAtStart in
+          addOcrLines(confirmedLines, insertAtStart: insertAtStart)
         } onCancel: {}
       }
       .alert("カメラを起動できませんでした。もう一度お試しください。", isPresented: $showingCameraUnavailableAlert) {
-        Button("OK", role: .cancel) {}
+        Button("もう一度") { showingSourceDialog = true }
+        Button("閉じる", role: .cancel) {}
       }
       .alert("画像からテキストを取得できませんでした。もう一度お試しください。", isPresented: $showingOcrErrorAlert) {
-        Button("OK", role: .cancel) {}
+        Button("もう一度") { showingSourceDialog = true }
+        Button("閉じる", role: .cancel) {}
       }
       .alert("テキストを検出できませんでした。別の画像をお試しください。", isPresented: $showingNoTextAlert) {
-        Button("OK", role: .cancel) {}
+        Button("もう一度") { showingSourceDialog = true }
+        Button("閉じる", role: .cancel) {}
       }
   }
 
@@ -154,20 +169,26 @@ private struct SetlistOcrImportModifier: ViewModifier {
 
   // Converts confirmed text lines to SetlistDraftItems.
   // Lines starting with "ENCORE" → encore marker; "MC" → MC row; else → song (text only).
-  private func addOcrLines(_ lines: [String]) {
+  private func addOcrLines(_ lines: [String], insertAtStart: Bool) {
+    var newItems: [SetlistDraftItem] = []
     var addedSongIDs: [UUID] = []
     for line in lines {
       let upper = line.uppercased()
       if upper == "ENCORE" || upper.hasPrefix("ENCORE ") || upper.hasPrefix("ENCORE\t") {
-        items.append(SetlistDraftItem(id: UUID(), kind: .encore, title: "ENCORE"))
+        newItems.append(SetlistDraftItem(id: UUID(), kind: .encore, title: "ENCORE"))
       } else if upper == "MC" || upper.hasPrefix("MC ") || upper.hasPrefix("MC\t") {
         let talk = line.count > 2 ? String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces) : ""
-        items.append(SetlistDraftItem(id: UUID(), kind: .mc, title: talk))
+        newItems.append(SetlistDraftItem(id: UUID(), kind: .mc, title: talk))
       } else {
         let item = SetlistDraftItem(id: UUID(), kind: .song, songName: line)
-        items.append(item)
+        newItems.append(item)
         addedSongIDs.append(item.id)
       }
+    }
+    if insertAtStart {
+      items.insert(contentsOf: newItems, at: 0)
+    } else {
+      items.append(contentsOf: newItems)
     }
     guard !addedSongIDs.isEmpty else { return }
     Task { await backfillSongMetadata(ids: addedSongIDs) }
@@ -181,12 +202,17 @@ private struct SetlistOcrImportModifier: ViewModifier {
   /// 設ける）。`items` への書き戻しはこの型が `@MainActor` なので常にメイン
   /// スレッドでまとめて行われ、並行実行中の検索そのものは `items` に触れない。
   private func backfillSongMetadata(ids: [UUID]) async {
-    let hint = artistHint?.trimmingCharacters(in: .whitespaces) ?? ""
+    let hints = artistHints
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .filter { !$0.isEmpty }
     let targets = ids.compactMap { id -> (id: UUID, name: String)? in
       guard let name = items.first(where: { $0.id == id })?.songName, !name.isEmpty else { return nil }
       return (id, name)
     }
     guard !targets.isEmpty else { return }
+
+    backfillCompleted = 0
+    backfillTotal = targets.count
 
     let service = appleMusicService
     let maxConcurrent = 5
@@ -198,9 +224,11 @@ private struct SetlistOcrImportModifier: ViewModifier {
         let target = targets[nextIndex]
         nextIndex += 1
         group.addTask {
-          var match = hint.isEmpty
-            ? nil
-            : (try? await service.searchSongs(term: "\(target.name) \(hint)", limit: 1))?.first
+          var match: AppleMusicService.SongResult?
+          for hint in hints {
+            match = (try? await service.searchSongs(term: "\(target.name) \(hint)", limit: 1))?.first
+            if match != nil { break }
+          }
           if match == nil {
             // アーティスト名込みでヒットしない場合（表記ゆれ等）は曲名だけで再検索
             match = (try? await service.searchSongs(term: target.name, limit: 1))?.first
@@ -213,6 +241,7 @@ private struct SetlistOcrImportModifier: ViewModifier {
 
       for await (id, match) in group {
         addNext()
+        backfillCompleted += 1
         // 検索中に並べ替え・削除されている可能性があるので ID で引き直す
         guard let match, let index = items.firstIndex(where: { $0.id == id }) else { continue }
         items[index].songId = match.id
@@ -221,5 +250,8 @@ private struct SetlistOcrImportModifier: ViewModifier {
         items[index].artworkUrl = match.artworkUrl
       }
     }
+
+    backfillTotal = 0
+    backfillCompleted = 0
   }
 }

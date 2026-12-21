@@ -44,6 +44,86 @@ enum ArtistGrouping {
     return names(for: record).contains { $0.lowercased() == target }
   }
 
+  /// `StatisticsData.recordInstant` と同じ。日付 + 開演時刻を UTC の壁時計
+  /// として1つの瞬間にする（開演が無ければその日の 0:00）。
+  /// アーティスト写真の新旧判定でも使うので、ここへ置いて StatisticsData
+  /// から参照する（循環参照を避けるため）。
+  static func recordInstant(_ record: CD_ChekiRecord) -> Date? {
+    guard let day = DateFormatting.date(from: record.date) else { return nil }
+    guard let startTime = record.startTime, !startTime.isEmpty else { return day }
+    let parts = startTime.split(separator: ":").compactMap { Int($0) }
+    guard parts.count == 2 else { return day }
+    return DateFormatting.utcCalendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day) ?? day
+  }
+
+  /// アーティスト写真の選定状態。画面ごとに「先に見つかった URL」と
+  /// 「最新公演の URL」が食い違って旧アー写と新アー写が混ざるのを防ぐため、
+  /// Collection / Report / 詳細ヒーローはすべてこのマージ規則を使う。
+  struct PreferredPhoto {
+    var displayName: String
+    var latestInstant: Date
+    var imageUrl: String?
+  }
+
+  /// いちばん新しい公演の写真を優先する。最新公演に写真が無ければ、
+  /// それより前の公演の写真を残す。
+  static func mergingPreferredPhoto(
+    existing: PreferredPhoto?,
+    name: String,
+    instant: Date,
+    imageUrl: String?
+  ) -> PreferredPhoto {
+    guard let existing else {
+      return PreferredPhoto(displayName: name, latestInstant: instant, imageUrl: imageUrl)
+    }
+    if instant > existing.latestInstant {
+      return PreferredPhoto(
+        displayName: existing.displayName,
+        latestInstant: instant,
+        imageUrl: imageUrl ?? existing.imageUrl
+      )
+    }
+    if existing.imageUrl == nil, let imageUrl {
+      return PreferredPhoto(
+        displayName: existing.displayName,
+        latestInstant: existing.latestInstant,
+        imageUrl: imageUrl
+      )
+    }
+    return existing
+  }
+
+  /// 指定アーティストについて、持っている記録の中から preferred な写真 URL
+  /// を1つ返す（詳細ヒーロー用）。
+  static func preferredImageUrl(for artistName: String, in records: [CD_ChekiRecord]) -> String? {
+    preferredImageUrls(in: records)[artistName.trimmingCharacters(in: .whitespaces).lowercased()]
+  }
+
+  /// アーティスト名（小文字キー）→ preferred な写真 URL。
+  /// Report の年フィルター用リストでも、写真だけは全期間から選ぶときに使う。
+  static func preferredImageUrls(in records: [CD_ChekiRecord]) -> [String: String] {
+    var photos: [String: PreferredPhoto] = [:]
+    for record in records {
+      guard let instant = recordInstant(record) else { continue }
+      for entry in entries(for: record) {
+        let key = entry.name.lowercased()
+        photos[key] = mergingPreferredPhoto(
+          existing: photos[key],
+          name: entry.name,
+          instant: instant,
+          imageUrl: entry.imageUrl
+        )
+      }
+    }
+    var result: [String: String] = [:]
+    for (key, photo) in photos {
+      if let url = photo.imageUrl {
+        result[key] = url
+      }
+    }
+    return result
+  }
+
   struct Tile: Identifiable {
     let id: String // lowercased grouping key
     let name: String // first-seen display casing
@@ -80,20 +160,34 @@ enum ArtistGrouping {
   /// Groups `records` by artist name (case-insensitive/trimmed), sorted by
   /// show count descending, tie-broken by name ascending for a
   /// deterministic order (RN only sorts by count, leaving ties unspecified).
+  /// 写真は入力順ではなく、いちばん新しい公演のものを使う。
   static func tiles(from records: [CD_ChekiRecord]) -> [Tile] {
     var order: [String] = []
-    var buckets: [String: (name: String, records: [CD_ChekiRecord], imageUrl: String?)] = [:]
+    var buckets: [String: (records: [CD_ChekiRecord], photo: PreferredPhoto?)] = [:]
 
     for record in records {
+      let instant = recordInstant(record)
       for entry in entries(for: record) {
         let key = entry.name.lowercased()
         if buckets[key] == nil {
-          buckets[key] = (entry.name, [], nil)
+          buckets[key] = ([], nil)
           order.append(key)
         }
         buckets[key]!.records.append(record)
-        if buckets[key]!.imageUrl == nil, let url = entry.imageUrl {
-          buckets[key]!.imageUrl = url
+        if let instant {
+          buckets[key]!.photo = mergingPreferredPhoto(
+            existing: buckets[key]!.photo,
+            name: entry.name,
+            instant: instant,
+            imageUrl: entry.imageUrl
+          )
+        } else if buckets[key]!.photo == nil, let url = entry.imageUrl {
+          // 日付が無い記録は新旧比較できないので、まだ写真が無いときだけ採用
+          buckets[key]!.photo = PreferredPhoto(
+            displayName: entry.name,
+            latestInstant: .distantPast,
+            imageUrl: url
+          )
         }
       }
     }
@@ -103,11 +197,11 @@ enum ArtistGrouping {
         let bucket = buckets[key]!
         return Tile(
           id: key,
-          name: bucket.name,
+          name: bucket.photo?.displayName ?? bucket.records.first.flatMap { names(for: $0).first } ?? key,
           showCount: bucket.records.count,
           latestPastDateText: latestPastDate(in: bucket.records),
           coverImageData: bucket.records.first(where: { $0.coverImageData != nil })?.coverImageData,
-          artistImageUrl: bucket.imageUrl,
+          artistImageUrl: bucket.photo?.imageUrl,
           isSportsOnly: bucket.records.allSatisfy(isSportsRecord)
         )
       }

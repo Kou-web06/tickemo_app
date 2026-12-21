@@ -126,6 +126,8 @@ struct SetlistEditorView: View {
   @State private var items: [SetlistDraftItem]
   @State private var showingOcrDialog = false
   @State private var isRecognizingOcr = false
+  @State private var backfillCompleted = 0
+  @State private var backfillTotal = 0
 
   private let performerChoices: [String]
 
@@ -145,14 +147,19 @@ struct SetlistEditorView: View {
         items: $items,
         showsOcrButton: true,
         performerChoices: performerChoices,
-        ocr: SetlistOcrBridge(showingSourceDialog: $showingOcrDialog, isRecognizing: $isRecognizingOcr)
+        ocr: SetlistOcrBridge(
+          showingSourceDialog: $showingOcrDialog,
+          isRecognizing: $isRecognizingOcr,
+          backfillCompleted: $backfillCompleted,
+          backfillTotal: $backfillTotal
+        )
       )
       .listRowBackground(cardBgColor ?? Color(.systemBackground))
     }
     .listStyle(.plain)
     .scrollContentBackground(.hidden)
     .background((bgColor ?? Color(.systemBackground)).ignoresSafeArea())
-    .navigationTitle("Setlist")
+    .navigationTitle("セットリスト")
     .navigationBarTitleDisplayMode(.inline)
     .navigationBarBackButtonHidden(true)
     .toolbar {
@@ -169,16 +176,18 @@ struct SetlistEditorView: View {
         EditButton()
       }
       ToolbarItem(placement: .confirmationAction) {
-        Button("Save") { save() }
+        Button("保存") { save() }
       }
     }
     // OCR の呈示系は List 直付け（行セルの外＝再利用されない安定アンカー）。
     // 理由は SetlistOcrImport.swift のコメント参照。
     .setlistOcrImport(
       items: $items,
-      artistHint: performerChoices.first,
+      artistHints: performerChoices,
       showingSourceDialog: $showingOcrDialog,
-      isRecognizing: $isRecognizingOcr
+      isRecognizing: $isRecognizingOcr,
+      backfillCompleted: $backfillCompleted,
+      backfillTotal: $backfillTotal
     )
   }
 

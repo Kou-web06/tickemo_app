@@ -132,10 +132,27 @@ final class SetlistOcrCleanupTests: XCTestCase {
     XCTAssertEqual(empty.cursorUTF16, 2)
   }
 
+  func testDefaultCursorSkipsTrailingBlankLines() {
+    let text = "曲A\n曲B\n\n"
+    let cursor = SetlistMarkerInsertion.defaultCursorUTF16(in: text)
+    let result = SetlistMarkerInsertion.inserting("ENCORE", into: text, cursorUTF16: cursor)
+    XCTAssertEqual(result.text, "曲A\n曲B\nENCORE\n\n")
+  }
+
+  func testHighlightedTextMarksOnlySuspiciousLines() {
+    let text = "Idol\n--\n夜に駆ける"
+    let attributed = SetlistOcrCleanup.highlightedText(text, font: .systemFont(ofSize: 15))
+    let idolRange = NSRange(location: 0, length: 4)
+    let badRange = NSRange(location: 5, length: 2)
+    XCTAssertNil(attributed.attribute(.backgroundColor, at: idolRange.location, effectiveRange: nil))
+    XCTAssertNotNil(attributed.attribute(.backgroundColor, at: badRange.location, effectiveRange: nil))
+  }
+
   func testCursorOffsetsAreUTF16SoEmojiDoNotBreakPositions() {
     // 絵文字は UTF-16 で2単位。UITextView の selectedRange と同じ数え方
     let text = "🎸曲\n次"
     let result = SetlistMarkerInsertion.inserting("MC", into: text, cursorUTF16: 3)
     XCTAssertEqual(result.text, "🎸曲\nMC\n次")
   }
+
 }

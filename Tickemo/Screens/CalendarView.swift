@@ -2,8 +2,9 @@ import SwiftUI
 
 private let accentPurple = Color(red: 0.604, green: 0.486, blue: 0.973)
 // チケットの予定（座席発表・チケット申込・支払い期限）の印。ライブ当日の
-// 紫と見分けられる色にしている
+// 紫と見分けられる色にしている。緊急度が高いほど赤に寄せる。
 private let ticketScheduleColor = Color.orange
+private let ticketScheduleUrgentColor = Color(red: 0.90, green: 0.30, blue: 0.25)
 
 /// Ports screens/CalendarScreen.tsx to a month-at-a-time grid (prev/next +
 /// Today button) instead of react-native-calendars' 72-month infinite
@@ -56,8 +57,31 @@ struct CalendarView: View {
     TicketSchedule.itemsByDate(records: Array(records))
   }
 
+  private var agendaToday: Date {
+    DateFormatting.utcCalendar.startOfDay(for: Date())
+  }
+
+  private var upcomingDeadlines: [CalendarAgenda.UpcomingDeadline] {
+    CalendarAgenda.upcomingDeadlines(records: Array(records), today: agendaToday)
+  }
+
+  private var upcomingLives: [CalendarAgenda.UpcomingLive] {
+    CalendarAgenda.upcomingLives(records: Array(records), today: agendaToday)
+  }
+
   private func hasContent(on dateString: String) -> Bool {
     !(recordsByDate[dateString] ?? []).isEmpty || !(scheduleItemsByDate[dateString] ?? []).isEmpty
+  }
+
+  private func scheduleDotColor(on dateString: String) -> Color {
+    switch CalendarAgenda.maxUrgency(
+      on: dateString,
+      scheduleItemsByDate: scheduleItemsByDate,
+      today: agendaToday
+    ) {
+    case .overdue, .today: return ticketScheduleUrgentColor
+    case .soon, .upcoming, nil: return ticketScheduleColor
+    }
   }
 
   @Environment(\.appFontChoice) private var appFont
@@ -86,6 +110,8 @@ struct CalendarView: View {
             dayEventsSection(day: day)
               .transition(.opacity.combined(with: .move(edge: .bottom)))
           }
+
+          agendaSection
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
@@ -198,7 +224,7 @@ struct CalendarView: View {
             .overlay(alignment: .topTrailing) {
               if hasSchedule {
                 Circle()
-                  .fill(ticketScheduleColor)
+                  .fill(scheduleDotColor(on: dateString))
                   .frame(width: 6, height: 6)
                   .offset(x: 2, y: -1)
               }
@@ -261,8 +287,9 @@ struct CalendarView: View {
         .padding(.top, 4)
 
       ForEach(scheduleItemsByDate[day.dateString] ?? [], id: \.id) { item in
+        let days = CalendarAgenda.dayOffset(dateString: day.dateString, from: agendaToday) ?? 0
         NavigationLink(value: item.record) {
-          scheduleRow(item)
+          scheduleRow(item, urgency: CalendarAgenda.urgency(daysUntil: days), daysUntil: days)
         }
         .buttonStyle(.plain)
       }
@@ -277,21 +304,134 @@ struct CalendarView: View {
   }
 
   /// チケットの予定1件。タップでそのライブの詳細へ
-  private func scheduleRow(_ item: TicketSchedule.CalendarItem) -> some View {
-    HStack(spacing: 10) {
+  private func scheduleRow(
+    _ item: TicketSchedule.CalendarItem,
+    urgency: CalendarAgenda.DeadlineUrgency? = nil,
+    daysUntil: Int? = nil
+  ) -> some View {
+    let badgeColor = scheduleBadgeColor(urgency)
+    return HStack(spacing: 10) {
       Text(item.entry.kind.label)
         .font(appFont.bold(11))
         .foregroundStyle(.white)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(Capsule().fill(ticketScheduleColor))
-      Text(item.entry.timeString)
-        .font(appFont.bold(14))
-        .foregroundStyle(Color.primary)
-      Text(item.record.liveName?.isEmpty == false ? item.record.liveName! : "-")
-        .font(appFont.regular(14))
-        .foregroundStyle(Color.primary)
-        .lineLimit(1)
+        .background(Capsule().fill(badgeColor))
+
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 8) {
+          Text(item.entry.timeString)
+            .font(appFont.bold(14))
+            .foregroundStyle(Color.primary)
+          if let daysUntil {
+            Text(CalendarAgenda.relativeDayLabel(daysUntil: daysUntil))
+              .font(appFont.bold(11))
+              .foregroundStyle(badgeColor)
+          }
+        }
+        Text(item.record.liveName?.isEmpty == false ? item.record.liveName! : "-")
+          .font(appFont.regular(14))
+          .foregroundStyle(Color.primary)
+          .lineLimit(1)
+      }
+
+      Spacer(minLength: 0)
+      HugeIconView(icon: HugeIcons.arrowRight01, size: 14)
+        .foregroundStyle(Color.secondary)
+    }
+    .padding(.horizontal, 14)
+    .padding(.vertical, 12)
+    .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemGroupedBackground)))
+    .overlay(
+      RoundedRectangle(cornerRadius: 14)
+        .strokeBorder(
+          (urgency == .overdue || urgency == .today) ? badgeColor.opacity(0.55) : Color.clear,
+          lineWidth: 1.5
+        )
+    )
+    .contentShape(Rectangle())
+  }
+
+  private func scheduleBadgeColor(_ urgency: CalendarAgenda.DeadlineUrgency?) -> Color {
+    switch urgency {
+    case .overdue, .today: return ticketScheduleUrgentColor
+    case .soon, .upcoming, nil: return ticketScheduleColor
+    }
+  }
+
+  // MARK: - Agenda (upcoming deadlines + lives)
+
+  private var agendaSection: some View {
+    VStack(alignment: .leading, spacing: 20) {
+      if !upcomingDeadlines.isEmpty {
+        agendaBlock(title: "まもなくの締切") {
+          ForEach(upcomingDeadlines) { deadline in
+            NavigationLink(value: deadline.item.record) {
+              scheduleRow(deadline.item, urgency: deadline.urgency, daysUntil: deadline.daysUntil)
+            }
+            .buttonStyle(.plain)
+          }
+        }
+      }
+
+      agendaBlock(title: "これからのライブ") {
+        if upcomingLives.isEmpty {
+          Text("これからの予定はありません")
+            .font(appFont.regular(14))
+            .foregroundStyle(Color.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 8)
+        } else {
+          ForEach(upcomingLives) { live in
+            NavigationLink(value: live.record) {
+              upcomingLiveRow(live)
+            }
+            .buttonStyle(.plain)
+          }
+        }
+      }
+    }
+    .padding(.top, 8)
+  }
+
+  private func agendaBlock<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text(title)
+        .font(appFont.bold(12))
+        .foregroundStyle(Color.secondary)
+        .tracking(0.5)
+      content()
+    }
+  }
+
+  private func upcomingLiveRow(_ live: CalendarAgenda.UpcomingLive) -> some View {
+    let artist = ArtistGrouping.names(for: live.record).first.map {
+      ArtistNicknameStore.shared.displayName(for: $0)
+    }
+    return HStack(spacing: 12) {
+      VStack(spacing: 2) {
+        Text(shortMonthDay(live.dateString))
+          .font(appFont.bold(13))
+          .foregroundStyle(accentPurple)
+        Text(CalendarAgenda.relativeDayLabel(daysUntil: live.daysUntil))
+          .font(appFont.bold(10))
+          .foregroundStyle(Color.secondary)
+      }
+      .frame(width: 56, alignment: .center)
+
+      VStack(alignment: .leading, spacing: 2) {
+        Text(live.record.liveName?.isEmpty == false ? live.record.liveName! : "-")
+          .font(appFont.bold(15))
+          .foregroundStyle(Color.primary)
+          .lineLimit(1)
+        if let artist, !artist.isEmpty {
+          Text(artist)
+            .font(appFont.regular(13))
+            .foregroundStyle(Color.secondary)
+            .lineLimit(1)
+        }
+      }
+
       Spacer(minLength: 0)
       HugeIconView(icon: HugeIcons.arrowRight01, size: 14)
         .foregroundStyle(Color.secondary)
@@ -300,5 +440,11 @@ struct CalendarView: View {
     .padding(.vertical, 12)
     .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemGroupedBackground)))
     .contentShape(Rectangle())
+  }
+
+  private func shortMonthDay(_ dateString: String) -> String {
+    guard let date = DateFormatting.date(from: dateString) else { return dateString }
+    let cal = DateFormatting.utcCalendar
+    return "\(cal.component(.month, from: date))/\(cal.component(.day, from: date))"
   }
 }

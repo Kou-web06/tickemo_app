@@ -20,12 +20,17 @@ enum RecordViewMode {
   case grid
 }
 
-/// Matches CollectionScreen.tsx's FREE_TICKET_LIMIT.
-private let freeTicketLimit = 3
+private let addFABAccent = Color(red: 0.604, green: 0.486, blue: 0.973)
 
 struct RecordListView: View {
   /// ホームタブの NavigationStack の経路。新規追加したチケットの詳細を開くのに使う。
   @Binding var path: NavigationPath
+  /// 右下 FAB から出るスクショ／手動のバブル。
+  @Binding var showingAddBubble: Bool
+  /// 右下 FAB / 空状態 CTA → ContentView 側のバブル／シート。
+  var onRequestAdd: () -> Void
+  var onChooseScreenshot: () -> Void
+  var onChooseManual: () -> Void
 
   @Environment(\.managedObjectContext) private var viewContext
   @Environment(\.colorScheme) private var systemColorScheme
@@ -39,9 +44,6 @@ struct RecordListView: View {
 
   @State private var filter: RecordFilter = .all
   @State private var viewMode: RecordViewMode = .list
-  @State private var showingCreateSheet = false
-  @State private var createdRecord: CD_ChekiRecord?
-  @State private var showingPaywall = false
 
   private let filterAccent = Color(red: 0.604, green: 0.486, blue: 0.973)
 
@@ -50,18 +52,6 @@ struct RecordListView: View {
   }
 
   private var palette: CollectionPalette { CollectionPalette(isDarkMode: isDarkMode) }
-
-  private var isOverFreeTicketLimit: Bool {
-    !PurchasesService.shared.isPremium && records.count >= freeTicketLimit
-  }
-
-  private func requestAddTicket() {
-    if isOverFreeTicketLimit {
-      showingPaywall = true
-    } else {
-      showingCreateSheet = true
-    }
-  }
 
   private let gridColumns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible())]
 
@@ -189,50 +179,112 @@ struct RecordListView: View {
         }
       }
     }
-    // 大タイトル → スクロールで自動的にナビバー中央へコンパクト収縮
+    // 大タイトル → スクロールで自動的にナビバー中央へコンパクト収縮。
+    // 追加は右下 FAB（システム TabBar の直上）＋バブル。
     .navigationTitle("\(records.count) \(ticketWord)")
     .navigationBarTitleDisplayMode(.large)
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Button {
-          requestAddTicket()
-        } label: {
-          Image("Ticket add")
-            .renderingMode(.template)
-            .resizable()
-            .scaledToFit()
-            .frame(width: 28, height: 28)
-        }
-      }
-    }
     .navigationDestination(for: CD_ChekiRecord.self) { record in
       RecordDetailView(record: record)
     }
     .navigationDestination(for: ArtistRoute.self) { route in
       ArtistDetailView(artistName: route.name)
     }
-    // 保存したら一覧には戻さず、作ったチケットの詳細を開く（そこから
-    // 会場やセトリを「あとから足す」）。シートが閉じきってから push する。
-    .sheet(isPresented: $showingCreateSheet, onDismiss: {
-      guard let createdRecord else { return }
-      self.createdRecord = nil
-      path.append(createdRecord)
-    }) {
-      RecordCreateView { createdRecord = $0 }
-    }
-    .sheet(isPresented: $showingPaywall) {
-      PaywallView()
-    }
     .background(bgColor ?? palette.screenBackground)
+    .overlay {
+      if showingAddBubble && path.isEmpty {
+        Color.black.opacity(0.18)
+          .ignoresSafeArea()
+          .contentShape(Rectangle())
+          .onTapGesture {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+              showingAddBubble = false
+            }
+          }
+      }
+    }
+    // alignment 付き overlay にしないと FAB が中央に寄る
+    .overlay(alignment: .bottomTrailing) {
+      if path.isEmpty {
+        addFABChrome
+          .padding(.trailing, 20)
+          .padding(.bottom, 12)
+      }
+    }
     .onAppear {
       WidgetReloaderService.sync(records: Array(records))
+      ArtistImageStore.shared.seed(from: Array(records))
     }
     .onChange(of: records.count) { _, _ in
       WidgetReloaderService.sync(records: Array(records))
+      ArtistImageStore.shared.seed(from: Array(records))
+    }
+    .onChange(of: path.count) { _, _ in
+      if !path.isEmpty {
+        showingAddBubble = false
+      }
     }
     .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave, object: viewContext)) { _ in
       WidgetReloaderService.sync(records: Array(records))
     }
+  }
+
+  // MARK: - Add FAB + bubble（システム TabBar 直上・右下）
+
+  private var addFABChrome: some View {
+    VStack(alignment: .trailing, spacing: 10) {
+      if showingAddBubble {
+        addBubbleMenu
+          .transition(
+            .asymmetric(
+              insertion: .scale(scale: 0.82, anchor: .bottomTrailing).combined(with: .opacity),
+              removal: .opacity
+            )
+          )
+      }
+
+      Button {
+        onRequestAdd()
+      } label: {
+        HugeIconView(icon: showingAddBubble ? HugeIcons.cancel01 : HugeIcons.add01, size: 22)
+          .foregroundStyle(showingAddBubble ? Color.primary : Color.white)
+          .frame(width: 56, height: 56)
+          .contentShape(Circle())
+          .rotationEffect(.degrees(showingAddBubble ? 90 : 0))
+      }
+      .buttonStyle(.plain)
+      .background {
+        if showingAddBubble {
+          Circle()
+            .fill(.ultraThinMaterial)
+            .overlay(Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+        } else {
+          Circle().fill(addFABAccent)
+        }
+      }
+      .shadow(color: addFABAccent.opacity(showingAddBubble ? 0.12 : 0.35), radius: 10, y: 4)
+      .accessibilityLabel(showingAddBubble ? "閉じる" : "チケットを追加")
+    }
+  }
+
+  private var addBubbleMenu: some View {
+    VStack(alignment: .trailing, spacing: 8) {
+      addBubbleOption(title: "スクショから自動入力", action: onChooseScreenshot)
+      addBubbleOption(title: "手動で入力", action: onChooseManual)
+    }
+  }
+
+  private func addBubbleOption(title: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Text(title)
+        .font(.system(size: 15, weight: .semibold))
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+    }
+    .buttonStyle(.plain)
   }
 
   // MARK: - List mode
@@ -353,12 +405,12 @@ struct RecordListView: View {
   private var emptyStateDescription: String {
     guard records.isEmpty else {
       switch filter {
-      case .all: return "上のボタンから追加しよう"
+      case .all: return "右下のボタンから追加しよう"
       case .upcoming: return "今後のライブのチケットがここに表示されます"
       case .past: return "過去のライブのチケットがここに表示されます"
       }
     }
-    return "上のボタンから追加しよう"
+    return "右下のボタンから追加しよう"
   }
 
   private var emptyStateButtonTitle: String {
@@ -387,7 +439,7 @@ struct RecordListView: View {
         .padding(.bottom, 24)
 
       Button {
-        requestAddTicket()
+        onRequestAdd()
       } label: {
         Text(emptyStateButtonTitle)
           .font(appFont.bold(14))

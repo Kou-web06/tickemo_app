@@ -270,11 +270,12 @@ struct YearRecapStoryView: View {
 
   private func loadImages() async {
     let service = AppleMusicService()
+    let imageStore = ArtistImageStore.shared
     if let artist = snapshot.topArtist {
-      var url = artist.artistImageUrl
-      if url == nil, !artist.isSportsOnly, let found = await service.bestMatchArtistImageUrl(for: artist.name) {
-        url = AppleMusicService.resolvedArtworkURL(found, size: 800)
+      if !artist.isSportsOnly {
+        await imageStore.refresh(names: [artist.name], using: service)
       }
+      let url = imageStore.imageUrl(for: artist.name) ?? artist.artistImageUrl
       artistImage = await Self.downloadImage(url)
     }
     if let song = snapshot.topSong {
@@ -282,19 +283,22 @@ struct YearRecapStoryView: View {
       if url == nil { url = await service.bestMatchSongArtworkUrl(for: song.name) }
       songArtwork = await Self.downloadImage(url.map { AppleMusicService.resolvedArtworkURL($0, size: 600) })
     }
-    artistBubbles = await Self.loadBubbles(snapshot.artists, service: service)
+    artistBubbles = await Self.loadBubbles(snapshot.artists, service: service, imageStore: imageStore)
   }
 
   /// 画像が取れなかったアーティストは飛ばす（並びは公演数順のまま）。
-  private static func loadBubbles(_ artists: [YearRecapArtist], service: AppleMusicService) async -> [UIImage] {
-    await withTaskGroup(of: (Int, UIImage?).self) { group in
-      for (offset, artist) in artists.enumerated() {
+  private static func loadBubbles(
+    _ artists: [YearRecapArtist],
+    service: AppleMusicService,
+    imageStore: ArtistImageStore
+  ) async -> [UIImage] {
+    let refreshNames = artists.filter { !$0.isSportsOnly }.map(\.name)
+    await imageStore.refresh(names: refreshNames, using: service)
+    let urls = artists.map { imageStore.imageUrl(for: $0.name) ?? $0.imageUrl }
+    return await withTaskGroup(of: (Int, UIImage?).self) { group in
+      for (offset, url) in urls.enumerated() {
         group.addTask {
-          var url = artist.imageUrl
-          if url == nil, !artist.isSportsOnly, let found = await service.bestMatchArtistImageUrl(for: artist.name) {
-            url = AppleMusicService.resolvedArtworkURL(found, size: 300)
-          }
-          return (offset, await downloadImage(url))
+          (offset, await downloadImage(url))
         }
       }
       var results: [(Int, UIImage)] = []

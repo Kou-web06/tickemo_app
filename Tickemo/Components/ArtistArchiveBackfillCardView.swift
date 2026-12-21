@@ -1,44 +1,34 @@
 import SwiftUI
 
 /// ライブ詳細の `#artist` カード。見た目はレポート画面の ALL ARTISTS
-/// （`ArtistArchiveCardView`）をそのまま使い、公式写真が保存されていない
-/// チケット向けにライブ検索のバックフィルだけを足したもの。
-///
-/// レポート画面は同じバックフィルをセクション単位でまとめて回している
-/// （`StatisticsView.backfillArtistImages`）が、ここは1チケットぶんの
-/// 数枚しか出ないので、`ArtistGridItemView` と同じくカード単位で持たせる。
-/// 検索結果はメモリ上だけで、レコードには書き戻さない。
+/// （`ArtistArchiveCardView`）をそのまま使い、公式写真は
+/// `ArtistImageStore`（Report / Collection / 詳細と共通）から読む。
 struct ArtistArchiveBackfillCardView: View {
   let entry: ArtistArchiveEntry
+  /// スポーツ観戦名など MusicKit 検索を避けるとき false。
+  var allowsMusicKitRefresh: Bool = true
 
-  @State private var backfillImageUrl: String?
-  private let appleMusicService = AppleMusicService()
+  private let artistImageStore = ArtistImageStore.shared
 
   private var resolvedEntry: ArtistArchiveEntry {
-    guard entry.artistImageUrl == nil, let backfillImageUrl else { return entry }
+    let url = artistImageStore.imageUrl(for: entry.name) ?? entry.artistImageUrl
+    guard url != entry.artistImageUrl else { return entry }
     return ArtistArchiveEntry(
       id: entry.id,
       name: entry.name,
       lastLiveDateText: entry.lastLiveDateText,
-      artistImageUrl: backfillImageUrl
+      artistImageUrl: url
     )
   }
 
   var body: some View {
     ArtistArchiveCardView(entry: resolvedEntry)
-      .task(id: entry.artistImageUrl) {
-        // ArtistDetailView のヒーローと同じ 800px URL に解決するので、
-        // 遷移先の背景色をここで先読みしておく。
-        if let urlString = entry.artistImageUrl {
+      .task(id: entry.name) {
+        if let urlString = resolvedEntry.artistImageUrl {
           DominantColorCache.shared.prewarm(urlString: urlString, mode: .dominant)
-          return
         }
-        guard backfillImageUrl == nil,
-              let url = await appleMusicService.bestMatchArtistImageUrl(for: entry.name)
-        else { return }
-        let resolved = AppleMusicService.resolvedArtworkURL(url, size: 800)
-        backfillImageUrl = resolved
-        DominantColorCache.shared.prewarm(urlString: resolved, mode: .dominant)
+        guard allowsMusicKitRefresh else { return }
+        await artistImageStore.refresh(names: [entry.name])
       }
   }
 }

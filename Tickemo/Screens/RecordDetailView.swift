@@ -533,7 +533,8 @@ struct RecordDetailView: View {
   }
 
   private var artistSection: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    let sportsOnlyKeys = ArtistGrouping.sportsOnlyKeys(in: Array(allRecords))
+    return VStack(alignment: .leading, spacing: 12) {
       Text(artistCards.count > 1 ? "#artists" : "#artist")
         .font(appFont.bold(18))
         .foregroundStyle(primaryTextColor)
@@ -542,12 +543,18 @@ struct RecordDetailView: View {
         HStack(spacing: 12) {
           ForEach(artistCards) { entry in
             NavigationLink(value: ArtistRoute(name: entry.name)) {
-              ArtistArchiveBackfillCardView(entry: entry)
+              ArtistArchiveBackfillCardView(
+                entry: entry,
+                allowsMusicKitRefresh: !sportsOnlyKeys.contains(entry.id)
+              )
             }
             .buttonStyle(.plain)
           }
         }
       }
+    }
+    .onAppear {
+      ArtistImageStore.shared.seed(from: Array(allRecords))
     }
   }
 

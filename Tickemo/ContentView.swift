@@ -1,10 +1,20 @@
 import SwiftUI
+import CoreData
 
 private let accentPurple = Color(red: 0.604, green: 0.486, blue: 0.973)
+/// Matches CollectionScreen.tsx's FREE_TICKET_LIMIT / RecordListView.
+private let freeTicketLimit = 3
 
 struct ContentView: View {
   @State private var selectedTab = 0
   @State private var showingMyPage = false
+  @State private var showingAddBubble = false
+  @State private var showingScreenshotImport = false
+  @State private var showingCreateSheet = false
+  @State private var showingPaywall = false
+  @State private var createdRecord: CD_ChekiRecord?
+  /// Foundation Models の可用性はタップごとに聞くと遅くなるので起動時に一度だけ。
+  @State private var screenshotImportAvailable = false
   @Environment(\.openURL) private var openURL
 
   // タブごとのナビゲーション経路。子ページ（ライブ詳細・アーティスト詳細
@@ -14,6 +24,12 @@ struct ContentView: View {
   @State private var calendarPath = NavigationPath()
   @State private var reportPath = NavigationPath()
 
+  @FetchRequest(
+    sortDescriptors: [
+      NSSortDescriptor(keyPath: \CD_ChekiRecord.date, ascending: false),
+    ]
+  ) private var records: FetchedResults<CD_ChekiRecord>
+
   private var isAtTabRoot: Bool {
     switch selectedTab {
     case 0: homePath.isEmpty
@@ -21,6 +37,10 @@ struct ContentView: View {
     case 2: reportPath.isEmpty
     default: true
     }
+  }
+
+  private var isOverFreeTicketLimit: Bool {
+    !PurchasesService.shared.isPremium && records.count >= freeTicketLimit
   }
 
   // アバターボタンに表示するプロフィール画像。SettingsView と同じ
@@ -66,6 +86,9 @@ struct ContentView: View {
     .animation(.easeInOut(duration: 0.2), value: migration.isBusy)
     .animation(.spring(response: 0.45, dampingFraction: 0.86), value: showingMyPage)
     .animation(.easeInOut(duration: 0.2), value: isAtTabRoot)
+    .onAppear {
+      screenshotImportAvailable = TicketScreenshotAvailability.isAvailable
+    }
     // `initial: true` so a cold launch via the shortcut (flag already set
     // before this view exists) is handled too, not just warm/background
     // taps that flip the flag while the view is already on screen.
@@ -75,9 +98,31 @@ struct ContentView: View {
       openURL(feedbackURL)
       ShortcutItemService.shared.clearPendingFeedbackRequest()
     }
+    .sheet(isPresented: $showingScreenshotImport, onDismiss: {
+      openCreatedRecordIfNeeded()
+    }) {
+      TicketScreenshotImportView(
+        onCreated: { createdRecord = $0 },
+        onSwitchToManual: {
+          Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            showingCreateSheet = true
+          }
+        }
+      )
+    }
+    .sheet(isPresented: $showingCreateSheet, onDismiss: {
+      openCreatedRecordIfNeeded()
+    }) {
+      RecordCreateView { createdRecord = $0 }
+    }
+    .sheet(isPresented: $showingPaywall) {
+      PaywallView()
+    }
   }
 
   private func openMyPage() {
+    showingAddBubble = false
     showingMyPage = true
   }
 
@@ -85,10 +130,16 @@ struct ContentView: View {
     showingMyPage = false
   }
 
+  private func openCreatedRecordIfNeeded() {
+    guard let createdRecord else { return }
+    self.createdRecord = nil
+    selectedTab = 0
+    homePath.append(createdRecord)
+  }
+
   // どのタブからでもマイページへ飛べる、左上固定の丸いアバターボタン。
-  // 縦位置・高さは RecordListView のチケット追加ボタン（primaryAction の
-  // ツールバーボタン、ナビゲーションバーの固定44pt行に配置される）に
-  // 揃えるため、セーフエリア上端からの追加パディングは付けない。
+  // 高さはシステムナビの 44pt 行に揃え、セーフエリア上端からの追加
+  // パディングは付けない。
   private var avatarButton: some View {
     Button {
       HapticsPreferenceService.shared.impact(.light)
@@ -120,7 +171,13 @@ struct ContentView: View {
   private var tabs: some View {
     TabView(selection: $selectedTab) {
       NavigationStack(path: $homePath) {
-        RecordListView(path: $homePath)
+        RecordListView(
+          path: $homePath,
+          showingAddBubble: $showingAddBubble,
+          onRequestAdd: requestAddTicket,
+          onChooseScreenshot: { chooseAddOption { showingScreenshotImport = true } },
+          onChooseManual: { chooseAddOption { showingCreateSheet = true } }
+        )
       }
       .tag(0)
       .tabItem {
@@ -143,7 +200,37 @@ struct ContentView: View {
     // Ports FloatingTabBar.tsx's medium-impact haptic on tab switches.
     .onChange(of: selectedTab) { _, _ in
       HapticsPreferenceService.shared.impact(.medium)
+      withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+        showingAddBubble = false
+      }
     }
+  }
+
+  // MARK: - Add actions
+
+  private func requestAddTicket() {
+    HapticsPreferenceService.shared.impact(.light)
+    if isOverFreeTicketLimit {
+      showingAddBubble = false
+      showingPaywall = true
+      return
+    }
+    guard screenshotImportAvailable else {
+      showingAddBubble = false
+      showingCreateSheet = true
+      return
+    }
+    withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+      showingAddBubble.toggle()
+    }
+  }
+
+  private func chooseAddOption(_ present: @escaping () -> Void) {
+    HapticsPreferenceService.shared.impact(.light)
+    withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+      showingAddBubble = false
+    }
+    present()
   }
 }
 

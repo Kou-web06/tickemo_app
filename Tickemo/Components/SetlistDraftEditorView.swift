@@ -1,5 +1,4 @@
 import SwiftUI
-import Lottie
 
 struct SetlistDraftEditorView: View {
   @Binding var items: [SetlistDraftItem]
@@ -18,6 +17,8 @@ struct SetlistDraftEditorView: View {
   @State private var searchResults: [AppleMusicService.SongResult] = []
   @State private var isSearching = false
   @State private var searchTask: Task<Void, Never>?
+  /// 「曲を探し直す」で開く行。検索欄に曲名を入れて候補を出す。
+  @State private var rematchItemID: UUID?
 
   private let appleMusicService = AppleMusicService()
 
@@ -25,7 +26,13 @@ struct SetlistDraftEditorView: View {
 
   var body: some View {
     Group {
+      if showsOcrButton, let ocr {
+        ocrEntrySection(ocr)
+      }
       searchSection
+      if let ocr, ocr.backfillTotal > 0, ocr.backfillCompleted < ocr.backfillTotal {
+        backfillProgressRow(ocr)
+      }
       songRows
     }
     .onChange(of: searchText) { _, newValue in
@@ -33,7 +40,59 @@ struct SetlistDraftEditorView: View {
     }
   }
 
-  // MARK: - Search + OCR trigger
+  // MARK: - OCR entry（検索欄の外・先頭。ラベル付きで「まとめて追加」と分かる）
+
+  private func ocrEntrySection(_ ocr: SetlistOcrBridge) -> some View {
+    Button {
+      guard !ocr.isRecognizing else { return }
+      ocr.showingSourceDialog = true
+    } label: {
+      HStack(spacing: 12) {
+        ZStack {
+          Circle()
+            .fill(Color(red: 0.604, green: 0.486, blue: 0.973).opacity(0.15))
+            .frame(width: 36, height: 36)
+          if ocr.isRecognizing {
+            ProgressView()
+          } else {
+            HugeIconView(icon: HugeIcons.magicWand04, size: 18)
+              .foregroundStyle(Color(red: 0.604, green: 0.486, blue: 0.973))
+          }
+        }
+        VStack(alignment: .leading, spacing: 2) {
+          Text(ocr.isRecognizing ? "読み取り中…" : "まとめて追加")
+            .font(appFont.bold(15))
+            .foregroundStyle(.primary)
+          Text(ocr.isRecognizing ? "写真から曲名を読み取っています" : "セットリストの写真から読み取ります")
+            .font(appFont.regular(12))
+            .foregroundStyle(.secondary)
+        }
+        Spacer(minLength: 0)
+        if !ocr.isRecognizing {
+          Image(systemName: "chevron.right")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.tertiary)
+        }
+      }
+      .padding(.vertical, 6)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(ocr.isRecognizing)
+  }
+
+  private func backfillProgressRow(_ ocr: SetlistOcrBridge) -> some View {
+    HStack(spacing: 10) {
+      ProgressView()
+      Text("ジャケットを探しています（\(ocr.backfillCompleted)/\(ocr.backfillTotal)）")
+        .font(appFont.regular(13))
+        .foregroundStyle(.secondary)
+      Spacer(minLength: 0)
+    }
+    .padding(.vertical, 4)
+  }
+
+  // MARK: - Search
 
   private var searchSection: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -41,29 +100,20 @@ struct SetlistDraftEditorView: View {
         HugeIconView(icon: HugeIcons.search01, size: 18)
           .foregroundStyle(Color(white: 0.6))
 
-        TextField("曲名を検索", text: $searchText)
+        TextField(rematchItemID == nil ? "曲名を検索" : "曲を探し直す", text: $searchText)
           .autocorrectionDisabled()
 
         if isSearching {
           ProgressView()
         }
 
-        if showsOcrButton, let ocr {
-          Button {
-            guard !ocr.isRecognizing else { return }
-            ocr.showingSourceDialog = true
-          } label: {
-            if ocr.isRecognizing {
-              ProgressView()
-            } else {
-              LottieView(animation: .named("edit"))
-                .playing(loopMode: .loop)
-                .frame(width: 24, height: 24)
-                .grayscale(1.0)
-                .opacity(0.4)
-            }
+        if rematchItemID != nil {
+          Button("やめる") {
+            rematchItemID = nil
+            searchText = ""
+            searchResults = []
           }
-          .disabled(ocr.isRecognizing)
+          .font(appFont.regular(13))
         }
 
         Menu {
@@ -79,7 +129,11 @@ struct SetlistDraftEditorView: View {
           VStack(spacing: 0) {
             ForEach(searchResults, id: \.id) { result in
               Button {
-                addSong(result)
+                if let rematchItemID {
+                  applyRematch(result, to: rematchItemID)
+                } else {
+                  addSong(result)
+                }
               } label: {
                 searchResultRow(result)
               }
@@ -108,6 +162,11 @@ struct SetlistDraftEditorView: View {
         Text(result.artistName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
       }
       Spacer(minLength: 0)
+      if rematchItemID != nil {
+        Text("これに差し替え")
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(Color.accentColor)
+      }
     }
     .padding(.vertical, 6)
     .contentShape(Rectangle())
@@ -147,6 +206,24 @@ struct SetlistDraftEditorView: View {
     ))
     searchText = ""
     searchResults = []
+  }
+
+  private func applyRematch(_ result: AppleMusicService.SongResult, to id: UUID) {
+    guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+    items[index].songId = result.id
+    // 表示名はユーザーが OCR で確定したまま残し、紐付けだけ差し替える
+    items[index].artistName = result.artistName
+    items[index].albumName = result.albumName
+    items[index].artworkUrl = result.artworkUrl
+    rematchItemID = nil
+    searchText = ""
+    searchResults = []
+  }
+
+  private func beginRematch(for item: SetlistDraftItem) {
+    rematchItemID = item.id
+    searchText = item.songName ?? ""
+    scheduleSearch(term: searchText)
   }
 
   // MARK: - Performers
@@ -274,15 +351,17 @@ struct SetlistDraftEditorView: View {
   }
 
   private func songRow(_ item: Binding<SetlistDraftItem>) -> some View {
-    HStack(spacing: 10) {
-      Text("\((songIndex(of: item.wrappedValue) ?? 0) + 1)")
+    let draft = item.wrappedValue
+    let needsMatch = draft.songId == nil || (draft.artworkUrl ?? "").isEmpty
+    return HStack(spacing: 10) {
+      Text("\((songIndex(of: draft) ?? 0) + 1)")
         .font(appFont.bold(13))
         .foregroundStyle(Color(white: 0.4))
         .frame(width: 28, height: 28)
         .background(Color(white: 0.94))
         .clipShape(Circle())
 
-      AsyncImage(url: URL(string: item.wrappedValue.artworkUrl ?? "")) { image in
+      AsyncImage(url: URL(string: draft.artworkUrl ?? "")) { image in
         image.resizable().scaledToFill()
       } placeholder: {
         Color(.tertiarySystemBackground)
@@ -291,14 +370,28 @@ struct SetlistDraftEditorView: View {
       .clipShape(RoundedRectangle(cornerRadius: 8))
 
       VStack(alignment: .leading, spacing: 2) {
-        Text(item.wrappedValue.songName ?? "-").font(.subheadline.weight(.semibold)).lineLimit(1)
-        if let artistName = item.wrappedValue.artistName, !artistName.isEmpty {
+        Text(draft.songName ?? "-").font(.subheadline.weight(.semibold)).lineLimit(1)
+        if let artistName = draft.artistName, !artistName.isEmpty {
           Text(artistName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        } else if needsMatch {
+          Text("Apple Music未連携")
+            .font(.caption)
+            .foregroundStyle(.orange)
         }
-        if showsPerformerPicker {
-          performerMenu(item)
-            .padding(.top, 2)
+        HStack(spacing: 8) {
+          if showsPerformerPicker {
+            performerMenu(item)
+          }
+          Button {
+            beginRematch(for: draft)
+          } label: {
+            Text(needsMatch ? "曲を探す" : "差し替え")
+              .font(.caption2.weight(.semibold))
+              .foregroundStyle(Color.accentColor)
+          }
+          .buttonStyle(.plain)
         }
+        .padding(.top, 2)
       }
     }
   }

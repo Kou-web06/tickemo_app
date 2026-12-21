@@ -6,14 +6,10 @@ import SwiftUI
 struct ArtistGridItemView: View {
   let tile: ArtistGrouping.Tile
 
-  // Live MusicKit lookup for tiles saved without an official photo (e.g.
-  // tickets created before ArtistSearchField existed) — a top-1 search by
-  // artist name, cached in-memory only, never persisted onto the record.
-  @State private var backfillImageUrl: String?
-  private let appleMusicService = AppleMusicService()
+  private let artistImageStore = ArtistImageStore.shared
 
   private var resolvedArtistImageUrl: String? {
-    tile.artistImageUrl ?? backfillImageUrl
+    artistImageStore.imageUrl(for: tile.name) ?? tile.artistImageUrl
   }
 
   @Environment(\.appFontChoice) private var appFont
@@ -49,30 +45,21 @@ struct ArtistGridItemView: View {
     .aspectRatio(1, contentMode: .fit)
     .clipShape(RoundedRectangle(cornerRadius: 24))
     .shadow(color: .black.opacity(0.14), radius: 18, x: 0, y: 6)
-    .task(id: resolvedArtistImageUrl) {
+    .task(id: tile.name) {
       // ArtistDetailView のヒーローと同じ URL（800px 解決済み）なので、
       // ここで dominant モードの背景色を先読みしておくと詳細画面を
-      // ラグなしで開ける。URL 未解決のタイルはまずバックフィル検索し、
-      // URL が入ると task(id:) が再実行されて先読みに到達する。
+      // ラグなしで開ける。
       if let urlString = resolvedArtistImageUrl {
         DominantColorCache.shared.prewarm(urlString: urlString, mode: .dominant)
-        return
       }
-      guard !tile.isSportsOnly,
-            let url = await appleMusicService.bestMatchArtistImageUrl(for: tile.name)
-      else { return }
-      backfillImageUrl = AppleMusicService.resolvedArtworkURL(url, size: 800)
+      guard !tile.isSportsOnly else { return }
+      await artistImageStore.refresh(names: [tile.name])
     }
   }
 
-  // Fallback chain: saved official artist photo, else a live MusicKit
-  // backfill search (see .task above, for tickets saved before
-  // ArtistSearchField existed), else the artist's own most recent ticket
-  // cover photo, else a generic placeholder icon. AsyncImage's placeholder
-  // closure covers both "still loading" and "failed to load" (its default
-  // 2-closure initializer treats both phases the same), so a broken artist
-  // photo URL correctly falls through to the cover photo rather than
-  // showing nothing.
+  // Fallback chain: ArtistImageStore（MusicKit 更新済み or seed）→ tile の
+  // 保存 URL → チケット表紙 → プレースホルダ。AsyncImage の placeholder は
+  // ロード中・失敗の両方で coverOrPlaceholder に落ちる。
   @ViewBuilder
   private var photo: some View {
     if let urlString = resolvedArtistImageUrl, let url = URL(string: urlString) {

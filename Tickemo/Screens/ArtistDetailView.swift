@@ -9,10 +9,9 @@ import SwiftUI
 struct ArtistDetailView: View {
   let artistName: String
 
-  // Live MusicKit lookup when none of this artist's records have a saved
-  // photo — a top-1 search by name, cached in-memory only, never persisted.
-  @State private var backfillImageUrl: String?
+  // アー写は ArtistImageStore（全画面共通）。ここでも同じ URL を読む。
   private let appleMusicService = AppleMusicService()
+  private let artistImageStore = ArtistImageStore.shared
 
   // Genre stat column + editorial-notes section, both from the same
   // MusicKit catalog artist lookup (independent of the hero-image backfill
@@ -124,12 +123,20 @@ struct ArtistDetailView: View {
     // システム背景（ダークモード追従）に任せる — でないと写真無しの
     // アーティストページだけダークモードでもヘッダーが白っぽく浮いて見える。
     .background((hasHeroImage ? dominantColor : Color(.systemBackground)).ignoresSafeArea())
+    .onAppear {
+      artistImageStore.seed(from: Array(allRecords))
+      // .task より先（初回描画前）に同期でキャッシュを引き、入口で先読み済み
+      // なら初回フレームから抽出色で塗る。ミス時は下の .task が追いつく。
+      if let urlString = resolvedHeroImageUrl,
+         let cached = DominantColorCache.shared.cachedColor(forURL: urlString, mode: .dominant) {
+        dominantColor = cached.color
+        backgroundIsDark = cached.isDark
+      }
+    }
     .task(id: artistName) {
-      guard heroImageUrl == nil, backfillImageUrl == nil, !isSportsOnly else { return }
-      guard let url = await appleMusicService.bestMatchArtistImageUrl(for: artistName) else { return }
-      // 800px はグリッドタイル・Report 行と同じ解像度。URL 文字列が一致する
-      // ことで DominantColorCache の先読み結果（URL キー）がここでも当たる
-      backfillImageUrl = AppleMusicService.resolvedArtworkURL(url, size: 800)
+      guard !isSportsOnly else { return }
+      // Report / Collection と同じストアを今のカタログ写真で更新する
+      await artistImageStore.refresh(names: [artistName], using: appleMusicService)
     }
     .task(id: artistName) {
       guard !isSportsOnly, let details = await appleMusicService.bestMatchArtist(for: artistName) else { return }
@@ -139,15 +146,6 @@ struct ArtistDetailView: View {
         editorialNote = standard
       } else if let short = details.editorialNotes?.short, !short.isEmpty {
         editorialNote = short
-      }
-    }
-    .onAppear {
-      // .task より先（初回描画前）に同期でキャッシュを引き、入口で先読み済み
-      // なら初回フレームから抽出色で塗る。ミス時は下の .task が追いつく。
-      if let urlString = resolvedHeroImageUrl,
-         let cached = DominantColorCache.shared.cachedColor(forURL: urlString, mode: .dominant) {
-        dominantColor = cached.color
-        backgroundIsDark = cached.isDark
       }
     }
     .task(id: resolvedHeroImageUrl) {
@@ -175,24 +173,11 @@ struct ArtistDetailView: View {
 
   // MARK: - Hero
 
-  // A saved photo (from ArtistSearchField) takes priority; if none of this
-  // artist's records have one, `backfillImageUrl`'s live MusicKit search
-  // (see .task above) fills the gap — never the user's own ticket cover
-  // photo, unlike the Collection artist grid. `entries(for:)` already
-  // resolves the per-record, per-index artistImageUrl (or single-artist
-  // fallback), so this just takes the first non-nil match across records.
-  private var heroImageUrl: String? {
-    let target = artistName.trimmingCharacters(in: .whitespaces).lowercased()
-    for record in records {
-      if let url = ArtistGrouping.entries(for: record).first(where: { $0.name.lowercased() == target })?.imageUrl {
-        return url
-      }
-    }
-    return nil
-  }
-
+  // 全画面共通の ArtistImageStore。seed 前の初回だけ記録の preferred に落ちる。
+  // チケット表紙写真は使わない（グリッドのフォールバックとは別）。
   private var resolvedHeroImageUrl: String? {
-    heroImageUrl ?? backfillImageUrl
+    artistImageStore.imageUrl(for: artistName)
+      ?? ArtistGrouping.preferredImageUrl(for: artistName, in: Array(records))
   }
 
   // 抽出色を塗る根拠（写真）があるかどうか。ここが false の間は

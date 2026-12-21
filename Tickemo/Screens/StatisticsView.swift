@@ -27,15 +27,9 @@ struct StatisticsView: View {
   @State private var priceHidden = false
   @State private var showingPaywall = false
 
-  // Non-persisted, in-memory cache of live-searched artist photos for
-  // records saved without one (e.g. typed before ArtistSearchField existed,
-  // or picked with no MusicKit match). Matches RN's own `artistImages`
-  // React state exactly: keyed by lowercased name, top-1-result search,
-  // never written back to the record.
-  @State private var artistImageBackfill: [String: String] = [:]
-  // Same shape as artistImageBackfill but for TOP SONGS artwork: keyed by
-  // lowercased song name, top-1 MusicKit search per missing name, never
-  // persisted back to the record.
+  // TOP SONGS artwork: keyed by lowercased song name, top-1 MusicKit
+  // search per missing name, never persisted back to the record.
+  // アーティスト写真は ArtistImageStore（全画面共通）を使う。
   @State private var songImageBackfill: [String: String] = [:]
   // Refreshed after every backfill attempt (see backfillArtistImages) so a
   // denied/restricted Apple Music permission — which otherwise makes every
@@ -45,6 +39,7 @@ struct StatisticsView: View {
   // ARTISTS never show photos.
   @State private var musicAuthorizationStatus = MusicAuthorization.currentStatus
   private let appleMusicService = AppleMusicService()
+  private let artistImageStore = ArtistImageStore.shared
 
   private var attendedRecords: [CD_ChekiRecord] {
     StatisticsData.attendedRecords(Array(records), now: Date())
@@ -56,6 +51,11 @@ struct StatisticsView: View {
 
   private var filteredRecords: [CD_ChekiRecord] {
     StatisticsData.yearFiltered(attendedRecords, year: selectedYear)
+  }
+
+  /// 全画面共通ストア。seed 前の初回フレーム用に `stored` へフォールバック。
+  private func displayArtistImageUrl(name: String, stored: String?) -> String? {
+    artistImageStore.imageUrl(for: name) ?? stored
   }
 
   // Tickemo Plus: free users only get the current year's report — every
@@ -136,6 +136,12 @@ struct StatisticsView: View {
         PaywallView()
       }
       .background((bgColor ?? defaultScreenBackground).ignoresSafeArea())
+      .onAppear {
+        artistImageStore.seed(from: attendedRecords)
+      }
+      .onChange(of: records.count) { _, _ in
+        artistImageStore.seed(from: attendedRecords)
+      }
     }
   }
 
@@ -251,39 +257,42 @@ struct StatisticsView: View {
 
   private var topArtistsSection: some View {
     let items = StatisticsData.topArtists(filteredRecords)
-    let missingNames = items.filter { $0.artistImageUrl == nil && !$0.isSportsOnly }.map(\.name)
+    // 写真が保存済みでも MusicKit の今のアー写へ揃え直す（スポーツ名は除外）
+    let refreshNames = items.filter { !$0.isSportsOnly }.map(\.name)
     return sectionContainer(title: "TOP ARTISTS") {
       if items.isEmpty {
         emptyRow
       } else {
         VStack(spacing: 12) {
           ForEach(items) { item in
+            let url = displayArtistImageUrl(name: item.name, stored: item.artistImageUrl)
             StatisticsRankingRow(
               rank: item.rank,
               name: ArtistNicknameStore.shared.displayName(for: item.name),
               detail: "\(item.count) lives",
-              thumbnail: .artworkUrl(item.artistImageUrl ?? artistImageBackfill[item.name.lowercased()]),
+              thumbnail: .artworkUrl(url),
               imageShape: .circle
             )
           }
         }
       }
     }
-    .task(id: missingNames) {
-      // ArtistDetailView の背景色を先読み（ヒーローと同じ 800px URL）。
-      // バックフィルで埋まる分は backfillArtistImages 側で先読みする。
+    .task(id: refreshNames) {
       for item in items {
-        DominantColorCache.shared.prewarm(urlString: item.artistImageUrl, mode: .dominant)
+        DominantColorCache.shared.prewarm(
+          urlString: displayArtistImageUrl(name: item.name, stored: item.artistImageUrl),
+          mode: .dominant
+        )
       }
-      await backfillArtistImages(names: missingNames)
+      await backfillArtistImages(names: refreshNames)
     }
   }
 
   private var allArtistsSection: some View {
     let items = StatisticsData.allArtists(filteredRecords)
-    let sportsOnlyKeys = ArtistGrouping.sportsOnlyKeys(in: filteredRecords)
-    let missingNames = items
-      .filter { $0.artistImageUrl == nil && !sportsOnlyKeys.contains($0.id) }
+    let sportsOnlyKeys = ArtistGrouping.sportsOnlyKeys(in: attendedRecords)
+    let refreshNames = items
+      .filter { !sportsOnlyKeys.contains($0.id) }
       .map(\.name)
     return sectionContainer(title: "ALL ARTISTS") {
       if items.isEmpty {
@@ -301,40 +310,35 @@ struct StatisticsView: View {
         }
       }
     }
-    .task(id: missingNames) {
+    .task(id: refreshNames) {
       for entry in items {
-        DominantColorCache.shared.prewarm(urlString: entry.artistImageUrl, mode: .dominant)
+        DominantColorCache.shared.prewarm(
+          urlString: displayArtistImageUrl(name: entry.name, stored: entry.artistImageUrl),
+          mode: .dominant
+        )
       }
-      await backfillArtistImages(names: missingNames)
+      await backfillArtistImages(names: refreshNames)
     }
   }
 
   private func resolved(_ entry: ArtistArchiveEntry) -> ArtistArchiveEntry {
-    guard entry.artistImageUrl == nil, let backfilled = artistImageBackfill[entry.name.lowercased()] else {
-      return entry
-    }
-    return ArtistArchiveEntry(id: entry.id, name: entry.name, lastLiveDateText: entry.lastLiveDateText, artistImageUrl: backfilled)
+    let url = displayArtistImageUrl(name: entry.name, stored: entry.artistImageUrl)
+    guard url != entry.artistImageUrl else { return entry }
+    return ArtistArchiveEntry(
+      id: entry.id,
+      name: entry.name,
+      lastLiveDateText: entry.lastLiveDateText,
+      artistImageUrl: url
+    )
   }
 
-  /// Mirrors RN's per-name live-search backfill effects for TOP ARTISTS/ALL
-  /// ARTISTS (the only two sections that do this): a top-1 MusicKit search
-  /// per missing name, cached in `artistImageBackfill` so it only ever runs
-  /// once per name per app session, never persisted back to the record.
+  /// TOP / ALL ARTISTS のアー写を共通ストア経由で MusicKit の今のカタログに揃える。
   private func backfillArtistImages(names: [String]) async {
     // Locked (blurred, Plus-gated) sections aren't legible anyway — skip
     // the network search rather than spending it on content the free user
     // can't read.
     guard !isLocked else { return }
-    for name in names {
-      let key = name.lowercased()
-      if artistImageBackfill[key] != nil { continue }
-      if let url = await appleMusicService.bestMatchArtistImageUrl(for: name) {
-        let resolved = AppleMusicService.resolvedArtworkURL(url, size: 800)
-        artistImageBackfill[key] = resolved
-        // ArtistDetailView も同じ URL に解決するので、背景色をここで先読み
-        DominantColorCache.shared.prewarm(urlString: resolved, mode: .dominant)
-      }
-    }
+    await artistImageStore.refresh(names: names, using: appleMusicService)
     musicAuthorizationStatus = MusicAuthorization.currentStatus
   }
 

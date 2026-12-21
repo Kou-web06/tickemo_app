@@ -136,14 +136,54 @@ final class ArtistGroupingTests: XCTestCase {
     XCTAssertNil(entries.first(where: { $0.name == "Artist Two" })?.imageUrl)
   }
 
-  func testTileArtistImageUrlPicksFirstNonNilAcrossRecords() {
-    let withoutUrl = makeRecord(artist: "Artist", date: "2020-01-01")
-    let withUrl = makeRecord(artist: "Artist", artistImageUrl: "official-url", date: "2020-06-01")
+  func testTileArtistImageUrlPrefersNewestRecordEvenWhenOlderComesFirst() {
+    let older = makeRecord(artist: "Artist", artistImageUrl: "old-url", date: "2020-01-01")
+    let newer = makeRecord(artist: "Artist", artistImageUrl: "new-url", date: "2020-06-01")
     try? context.save()
 
-    let tiles = ArtistGrouping.tiles(from: [withoutUrl, withUrl])
+    // 入力順が古い→新しいでも、新しい公演の写真を使う
+    let tiles = ArtistGrouping.tiles(from: [older, newer])
 
-    XCTAssertEqual(tiles.first?.artistImageUrl, "official-url")
+    XCTAssertEqual(tiles.first?.artistImageUrl, "new-url")
+  }
+
+  func testTileArtistImageUrlKeepsOlderPhotoWhenNewestHasNone() {
+    let older = makeRecord(artist: "Artist", artistImageUrl: "old-url", date: "2020-01-01")
+    let newer = makeRecord(artist: "Artist", date: "2020-06-01")
+    try? context.save()
+
+    let tiles = ArtistGrouping.tiles(from: [newer, older])
+
+    XCTAssertEqual(tiles.first?.artistImageUrl, "old-url")
+  }
+
+  func testPreferredImageUrlMatchesTilesSelection() {
+    let older = makeRecord(artist: "Artist", artistImageUrl: "old-url", date: "2020-01-01")
+    let newer = makeRecord(artist: "Artist", artistImageUrl: "new-url", date: "2020-12-01")
+    try? context.save()
+
+    XCTAssertEqual(
+      ArtistGrouping.preferredImageUrl(for: "Artist", in: [older, newer]),
+      "new-url"
+    )
+    XCTAssertEqual(
+      ArtistGrouping.preferredImageUrl(for: "artist", in: [newer, older]),
+      "new-url"
+    )
+  }
+
+  func testPreferredImageUrlsBatchUsesLatestAcrossAllRecords() {
+    let in2020 = makeRecord(artist: "Artist", artistImageUrl: "url-2020", date: "2020-06-01")
+    let in2025 = makeRecord(artist: "Artist", artistImageUrl: "url-2025", date: "2025-06-01")
+    try? context.save()
+
+    // 年フィルター相当で 2020 だけ渡しても、全期間マップなら 2025 の写真になる
+    let allTime = ArtistGrouping.preferredImageUrls(in: [in2020, in2025])
+    XCTAssertEqual(allTime["artist"], "url-2025")
+    XCTAssertEqual(
+      ArtistGrouping.preferredImageUrls(in: [in2020])["artist"],
+      "url-2020"
+    )
   }
 
   func testSortedSetlistItemsOrdersByOrderIndexRegardlessOfInsertionOrder() {
